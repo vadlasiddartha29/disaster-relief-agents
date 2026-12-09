@@ -9,6 +9,9 @@
     _h: {}, _seen: new Set(), col,
   });
 
+  try { const q = new URLSearchParams(location.search).get('api'); if (q !== null) { q ? localStorage.setItem('rl-api', q) : localStorage.removeItem('rl-api'); } } catch (e) { /* ignore */ }
+  const API_BASE = ((window.RL_API_BASE || localStorage.getItem('rl-api') || '') + '').replace(/\/+$/, '');
+  RL.url = (p) => API_BASE + p;
   RL.on = (evt, fn) => { (RL._h[evt] = RL._h[evt] || []).push(fn); };
   RL.emit = (evt, data) => (RL._h[evt] || []).forEach((fn) => { try { fn(data); } catch (e) { console.error(e); } });
   RL.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -72,7 +75,7 @@
     if (body) headers['Content-Type'] = 'application/json';
     const key = localStorage.getItem('rl-key'); if (key) headers['X-Relief-Token'] = key;
     try {
-      res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+      res = await fetch(RL.url(path), { method, headers, body: body ? JSON.stringify(body) : undefined });
     } catch (e) { return { ok: false, message: FRIENDLY, network: true }; }
     if (res.status === 401 && !retried) {
       const k = window.prompt('This demo is protected. Enter the admin key to continue:');
@@ -116,7 +119,7 @@
   let es = null;
   RL.connect = () => {
     if (!window.EventSource) return;
-    es = new EventSource('/events');
+    es = new EventSource(RL.url('/events'));
     es.onopen = () => { RL.connected = true; RL.emit('conn', true); };
     es.onerror = () => { RL.connected = false; RL.emit('conn', false); };
     es.addEventListener('state', (ev) => {

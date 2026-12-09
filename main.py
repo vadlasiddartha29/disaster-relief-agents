@@ -14,6 +14,7 @@ from collections import defaultdict, deque
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from event_bus import EventBus, Store
@@ -77,6 +78,13 @@ CSP = ("default-src 'self'; "
 
 app = FastAPI(title="ReliefLink", version="1.0", lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url=None)
+
+
+# Pages hosted elsewhere (Vercel/Netlify) may call this server: list their addresses, comma separated.
+_origins = [o.strip().rstrip("/") for o in os.environ.get("RELIEFLINK_CORS_ORIGINS", "").split(",") if o.strip()]
+if _origins:
+    app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_methods=["GET", "POST"],
+                       allow_headers=["Content-Type", "X-Relief-Token"], max_age=600)
 
 
 @app.middleware("http")

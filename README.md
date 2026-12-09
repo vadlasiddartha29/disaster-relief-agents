@@ -96,6 +96,17 @@ blocked roads) still runs on the server graph. For heavy use, point `OSRM` in `s
 1. Push this repo to GitHub. 2. On render.com choose New > Blueprint (or Web Service), pick the repo and branch.
 3. Build: `pip install -r requirements.txt`. Start: `uvicorn main:app --host 0.0.0.0 --port $PORT`. `render.yaml` and `Procfile` are included.
 
+## Deploy: pages on Vercel/Netlify + server on a Python host
+
+Vercel and Netlify cannot run the long-lived Python server (truck loop, live stream), so the app is deployed in two parts.
+
+1. **Server** (Render, Railway or Fly.io; `render.yaml` and `Procfile` included). Set env vars:
+   `RELIEFLINK_CORS_ORIGINS` = your Vercel/Netlify address (e.g. `https://relieflink.vercel.app`), optional `RELIEFLINK_TOKEN`.
+2. **Pages** (Vercel or Netlify): import the repo and branch. `vercel.json` / `netlify.toml` publish the `static` folder.
+   Set env var `RELIEFLINK_API` = the server address (e.g. `https://relieflink-xxxx.onrender.com`, no trailing slash).
+   The build step writes it into `static/config.js`.
+3. Quick test without rebuilding: open the pages with `?api=https://your-server` once; the browser remembers it.
+
 ## Security
 
 - Optional admin key: set `RELIEFLINK_TOKEN` and every action (trigger, approve, block, reset, settings) requires it; viewing stays open. The browser asks for the key once and remembers it.

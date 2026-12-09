@@ -78,3 +78,8 @@ The browser needs internet for the Tailwind CDN, Leaflet, fonts and map tiles.
 - Stock, trucks and proposals live in memory and reset on restart; settings and the activity log are stored in SQLite.
 - Flooded roads: all non-highway roads in a Critical zone, and low-lying roads in a High zone. Shelter and depot access roads stay open (they sit on higher ground).
 - The Claude tool-calling path is optional and was not exercised in development (no key available); the rule-based path is what the tests used.
+
+## Deploy (Render, free)
+
+1. Push this repo to GitHub. 2. On render.com choose New > Blueprint (or Web Service), pick the repo and branch.
+3. Build: `pip install -r requirements.txt`. Start: `uvicorn main:app --host 0.0.0.0 --port $PORT`. `render.yaml` and `Procfile` are included.

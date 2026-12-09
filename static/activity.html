@@ -28,7 +28,7 @@
           <input id="q" type="search" placeholder="Search decisions, e.g. “Koti” or “truck”" class="w-full min-h-[44px] pl-10 pr-3 rounded-lg border border-outline-variant bg-surface text-body-md"></label>
         <div id="chips" class="flex flex-wrap gap-2" role="group" aria-label="Filter by agent"></div>
       </div>
-      <p id="count" class="text-label-md text-on-surface-variant mb-3" aria-live="polite"></p>
+      <div class="flex items-center justify-between gap-2 mb-3"><p id="count" class="text-label-md text-on-surface-variant" aria-live="polite"></p><button id="csv" class="rl-btn rl-btn-secondary rl-btn-sm" title="Download the whole decision log as a spreadsheet file"><span class="material-symbols-outlined">download</span>Download CSV</button></div>
       <ol id="timeline" class="space-y-3"></ol>
       <div id="empty" class="hidden rl-card p-10 text-center text-on-surface-variant"><span class="material-symbols-outlined" style="font-size:44px">history</span><p class="font-bold text-title-md mt-2 text-on-surface" id="empty-t">No decisions yet.</p><p id="empty-s">Click <b>Trigger flood</b> on the dashboard and the agents will start explaining themselves here.</p></div>
     </div>
@@ -73,6 +73,14 @@
     RL.on('message', (e) => { if (match(e)) { $('timeline').insertAdjacentHTML('afterbegin', item(e)); $('timeline').firstElementChild.classList.add('rl-new'); $('empty').classList.add('hidden'); } chips(); $('count').textContent = $('timeline').children.length + ' of ' + RL.events.length + ' decisions shown'; });
     $('chips').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) { agent = b.dataset.a; list(); } });
     $('q').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); list(); });
+    document.getElementById('csv').onclick = () => {
+      const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+      const rows = [['time', 'agent', 'message', 'reasoning', 'proposal']].concat(RL.events.map((e) => [e.time, e.agent, e.text, e.reasoning, e.order_id || '']));
+      const blob = new Blob(['\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'relieflink-activity.csv';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      RL.toast('Log downloaded', 'success');
+    };
     RL.start();
   })();
   </script>

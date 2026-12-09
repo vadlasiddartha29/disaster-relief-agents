@@ -41,7 +41,9 @@ async def _weather_loop() -> None:
         await asyncio.sleep(600)
         try:
             await orch.hazard.refresh_weather()
-            orch.hazard.assess_roads() if orch.flood_active else None
+            if orch.flood_active:
+                orch.hazard.assess_roads()
+                await orch.on_roads_changed()
             orch.emit_state()
         except Exception:
             pass
@@ -80,7 +82,8 @@ app = FastAPI(title="ReliefLink", version="1.0", lifespan=lifespan,
 @app.middleware("http")
 async def security(request: Request, call_next):
     if request.method == "POST":
-        ip = request.client.host if request.client else "?"
+        fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()   # behind Render's proxy
+        ip = fwd or (request.client.host if request.client else "?")
         now = time.time()
         q = _hits[ip]
         while q and now - q[0] > RATE_WINDOW:
@@ -90,7 +93,7 @@ async def security(request: Request, call_next):
         q.append(now)
         if int(request.headers.get("content-length") or 0) > MAX_BODY:
             return JSONResponse({"ok": False, "message": "Request too large."}, status_code=413)
-        if ADMIN_TOKEN and not hmac.compare_digest(request.headers.get("x-relief-token", ""), ADMIN_TOKEN):
+        if ADMIN_TOKEN and not hmac.compare_digest(request.headers.get("x-relief-token", "").encode(), ADMIN_TOKEN.encode()):
             return JSONResponse({"ok": False, "message": "Admin key required.", "auth": True}, status_code=401)
     resp = await call_next(request)
     resp.headers.update({
@@ -206,6 +209,18 @@ async def events():
 
     return StreamingResponse(gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/report")
+async def report():
+    """Mission summary: what was delivered, to whom, and how much re-planning happened."""
+    return orch.report()
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    from fastapi.responses import Response
+    return Response(status_code=204)
 
 
 @app.get("/healthz", include_in_schema=False)

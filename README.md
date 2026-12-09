@@ -69,6 +69,12 @@ The browser asks the public OSRM service (OpenStreetMap data, no key) to snap ea
 caches road shapes locally, and falls back to straight lines if OSRM is unreachable. Planning (distance, ETA,
 blocked roads) still runs on the server graph. For heavy use, point `OSRM` in `static/app.js` at your own OSRM server.
 
+## One-click demo and reports
+
+- **Run auto demo** (dashboard): resets, triggers the flood, approves the proposals and blocks a road by itself, with on-screen narration. Ideal for judges.
+- **Download CSV** (Activity page): the full decision log with reasoning.
+- `GET /report`: JSON mission summary (deliveries, people helped, litres, km driven, re-routes).
+
 ## 5-step demo
 
 1. Open **/dashboard**. The banner says "Waiting for flood alert". Click **Trigger flood**.

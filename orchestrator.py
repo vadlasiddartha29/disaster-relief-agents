@@ -39,6 +39,7 @@ class Orchestrator:
         self.settings = {**DEFAULT_SETTINGS, **{k: v for k, v in saved.items() if k in DEFAULT_SETTINGS}}
         self.llm_enabled = bool(os.environ.get("ANTHROPIC_API_KEY"))
         self._lock = asyncio.Lock()
+        self._flood_task: asyncio.Task | None = None
         self.epoch = 1
         self._build()
 
@@ -67,6 +68,9 @@ class Orchestrator:
         self.emit_state()
 
     async def reset(self) -> None:
+        if self._flood_task and not self._flood_task.done():
+            self._flood_task.cancel()   # never let an old plan write into the new world
+            await asyncio.sleep(0)
         self.epoch += 1
         self.bus.clear()
         self._build()
@@ -135,7 +139,7 @@ class Orchestrator:
         self.planning = True
         self.flood_active = True
         self.emit_state()
-        asyncio.create_task(self._run_flood())
+        self._flood_task = asyncio.create_task(self._run_flood())
         return {"status": "started"}
 
     async def _run_flood(self) -> None:
@@ -525,6 +529,28 @@ class Orchestrator:
         if include_events:
             st["events"] = self.bus.recent(300)
         return st
+
+    def report(self) -> dict[str, Any]:
+        done = [o for o in self.orders if o["status"] == "delivered"]
+        shelters = self.world["shelters"]
+        return {
+            "flood_active": self.flood_active,
+            "proposals": len(self.orders),
+            "delivered": len(done),
+            "in_transit": sum(1 for o in self.orders if o["status"] == "in_transit"),
+            "rejected": sum(1 for o in self.orders if o["status"] == "rejected"),
+            "people_helped": sum(shelters[o["shelter_id"]]["people"] for o in done),
+            "water_litres": sum(o["items"]["water"] for o in done),
+            "food_packs": sum(o["items"]["food"] for o in done),
+            "medicine_kits": sum(o["items"]["medicine"] for o in done),
+            "km_driven": round(sum(o["km_driven"] for o in self.orders), 1),
+            "reroutes": sum(o["reroutes"] for o in self.orders),
+            "roads_blocked": sum(1 for r in self.world["roads"].values() if r["blocked"]),
+            "roads_flooded": sum(1 for r in self.world["roads"].values() if r["flooded"]),
+            "decisions_logged": len(self.bus.events),
+            "deliveries": [{"id": o["id"], "shelter": o["shelter_name"], "depot": o["depot_name"], "truck": o["vehicle_name"],
+                            "status": o["status"], "items": o["items"], "reroutes": o["reroutes"]} for o in self.orders],
+        }
 
     def emit_state(self) -> None:
         self.bus.emit("state", self.state())

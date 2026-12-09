@@ -64,6 +64,7 @@
         <div class="p-4 space-y-4 border-b border-outline-variant">
           <div class="grid grid-cols-2 gap-2">
             <button id="btn-flood" class="rl-btn rl-btn-primary col-span-2" title="Simulate a heavy flood. The agents will plan relief deliveries."><span class="material-symbols-outlined">thunderstorm</span>Trigger flood</button>
+            <button id="btn-auto" class="rl-btn rl-btn-secondary col-span-2" title="Run the whole demo by itself: flood, approve, block a road"><span class="material-symbols-outlined">smart_display</span>Run auto demo</button>
             <button id="btn-block" class="rl-btn rl-btn-danger" title="Close a road ahead of a moving truck to watch the Route agent re-plan"><span class="material-symbols-outlined">block</span>Block a road</button>
             <button id="btn-reset" class="rl-btn rl-btn-secondary" title="Clear everything and start the demo again"><span class="material-symbols-outlined">restart_alt</span>Reset demo</button>
           </div>
@@ -282,6 +283,27 @@
       await RL.act(`/orders/${id}/${act}`, act === 'approve' ? 'Delivery dispatched' : 'Proposal rejected');
       if (!RL.connected) RL.load();
     });
+
+    // ---------- one-click auto demo ----------
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const waitFor = async (fn, ms = 40000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (RL.state && fn(RL.state)) return true; await sleep(300); } return false; };
+    let autoRunning = false;
+    $('btn-auto').onclick = async () => {
+      if (autoRunning) return; autoRunning = true; $('btn-auto').disabled = true;
+      const say = (m) => RL.toast(m, 'info');
+      try {
+        say('Auto demo: resetting…'); await RL.act('/reset'); if (!RL.connected) await RL.load(); await sleep(1200);
+        say('Step 1: a flood hits'); await RL.act('/trigger_flood');
+        if (!(await waitFor((s) => !s.planning && s.counts.pending > 0))) throw new Error('planning');
+        tab('p'); say('Step 2: review the proposals'); await sleep(3500);
+        say('Step 3: approving every delivery'); RL.markViewed();
+        for (const o of RL.state.orders.filter((x) => x.status === 'pending')) await RL.act(`/orders/${o.id}/approve`);
+        await waitFor((s) => s.trucks.some((t) => t.progress_pct > 8), 20000); await sleep(1500);
+        say('Step 4: a road gets blocked'); $('btn-block').click();
+        await sleep(3000); tab('l'); say('Watch the Route agent re-plan. Open Decisions for the reasons.');
+      } catch (e) { RL.toast('The auto demo stopped. Try Reset demo and run it again.', 'error'); }
+      autoRunning = false; $('btn-auto').disabled = false;
+    };
 
     // tabs
     function tab(which) {

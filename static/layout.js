@@ -25,6 +25,11 @@
     head.appendChild(l);
   });
 
+  const fav = document.createElement('link');
+  fav.rel = 'icon'; fav.href = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b5cad'/%3E%3Cpath d='M16 6a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4z' fill='white'/%3E%3C/svg%3E";
+  head.appendChild(fav);
+  const meta = document.createElement('meta'); meta.name = 'theme-color'; meta.content = '#0b5cad'; head.appendChild(meta);
+
   // ---- shared component CSS (colours come from tailwind-config.js) -------------------------------
   const C = (window.tailwind && tailwind.config.theme.extend.colors) || {};
   const css = `

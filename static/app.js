@@ -162,6 +162,62 @@
     RL.on('status', apply); apply();
   };
 
+  // ---- real road geometry (OSRM on OpenStreetMap, no key). Falls back to straight lines. ---------
+  const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
+  const snapKey = (pts) => pts.map((p) => p[0].toFixed(4) + ',' + p[1].toFixed(4)).join(';');
+  let snapStore = {};
+  try { snapStore = JSON.parse(localStorage.getItem('rl-snap-v1') || '{}'); } catch (e) { snapStore = {}; }
+  const snapMem = {}, snapQueue = [], snapFail = {};
+  let snapBusy = 0, snapDirty = false;
+  const persistSnap = () => { try { localStorage.setItem('rl-snap-v1', JSON.stringify(snapStore)); } catch (e) { snapStore = {}; } };
+  async function snapRun() {
+    while (snapBusy < 2 && snapQueue.length) {
+      const { key, pts } = snapQueue.shift(); snapBusy++;
+      (async () => {
+        try {
+          const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 7000);
+          const url = OSRM + pts.map((p) => p[1].toFixed(5) + ',' + p[0].toFixed(5)).join(';') + '?overview=full&geometries=geojson&continue_straight=true';
+          const r = await fetch(url, { signal: ctl.signal }); clearTimeout(to);
+          const j = await r.json();
+          if (!j.routes || !j.routes[0]) throw new Error('no route');
+          const coords = j.routes[0].geometry.coordinates.map((c) => [+c[1].toFixed(5), +c[0].toFixed(5)]);
+          snapMem[key] = coords;
+          if (pts.length === 2) { snapStore[key] = coords; persistSnap(); }
+          if (!snapDirty) { snapDirty = true; requestAnimationFrame(() => { snapDirty = false; RL.emit('snap'); }); }
+        } catch (e) { snapFail[key] = Date.now(); }
+        snapBusy--; snapRun();
+      })();
+    }
+  }
+  // Returns the real-road polyline for these waypoints if known, otherwise null (and fetches it in the background).
+  RL.snapGet = (pts) => {
+    if (!pts || pts.length < 2) return null;
+    const key = snapKey(pts);
+    if (snapMem[key]) return snapMem[key];
+    if (snapStore[key]) return (snapMem[key] = snapStore[key]);
+    if (snapFail[key] && Date.now() - snapFail[key] < 60000) return null;
+    if (!snapQueue.some((q) => q.key === key)) { snapQueue.push({ key, pts }); snapRun(); }
+    return null;
+  };
+  // Point at a fraction (0..1) of the way along a polyline
+  RL.alongPath = (coords, frac) => {
+    const d = (a, b) => Math.hypot((a[0] - b[0]) * 111.2, (a[1] - b[1]) * 106.4);
+    const segs = []; let total = 0;
+    for (let i = 0; i < coords.length - 1; i++) { const l = d(coords[i], coords[i + 1]); segs.push(l); total += l; }
+    let t = Math.max(0, Math.min(1, frac)) * total;
+    for (let i = 0; i < segs.length; i++) {
+      if (t <= segs[i] || i === segs.length - 1) { const f = segs[i] ? Math.min(1, t / segs[i]) : 0; return [coords[i][0] + (coords[i + 1][0] - coords[i][0]) * f, coords[i][1] + (coords[i + 1][1] - coords[i][1]) * f]; }
+      t -= segs[i];
+    }
+    return coords[coords.length - 1];
+  };
+  // Where a truck should be drawn: on the real road if we have it
+  RL.truckPos = (t) => {
+    const o = RL.state && RL.state.orders.find((x) => x.id === t.order_id);
+    const sn = o && o.route && RL.snapGet(o.route.points);
+    return sn ? RL.alongPath(sn, (t.progress_pct || 0) / 100) : t.pos;
+  };
+
   // ---- Leaflet map kit -------------------------------------------------------------------------
   const hasL = () => typeof window.L !== 'undefined';
   const RISKC = { low: col('risk-low'), medium: col('risk-medium'), high: col('risk-high'), critical: col('risk-critical') };
@@ -189,6 +245,7 @@
     set(trucks) {
       const now = performance.now(), alive = new Set();
       (trucks || []).forEach((t) => {
+        t = { ...t, pos: RL.truckPos(t) };
         alive.add(t.order_id);
         let e = this.m[t.order_id];
         const cls = t.stuck ? 'stuck' : t.rerouted ? 'rerouted' : '';
@@ -226,13 +283,14 @@
     orders.forEach((o) => {
       if (onlyId && o.id !== onlyId) return;
       if (!o.route || !['pending', 'in_transit', 'waiting'].includes(o.status)) return;
+      const line = RL.snapGet(o.route.points) || o.route.points;
       if (o.old_points && o.reroutes) {
-        L.polyline(o.old_points, { color: col('outline'), weight: 4, opacity: 0.7, dashArray: '2 8', lineCap: 'round' }).bindTooltip('Old route (now unsafe)', { sticky: true }).addTo(group);
+        L.polyline(RL.snapGet(o.old_points) || o.old_points, { color: col('outline'), weight: 4, opacity: 0.7, dashArray: '2 8', lineCap: 'round' }).bindTooltip('Old route (now unsafe)', { sticky: true }).addTo(group);
       }
       const re = o.route.rerouted;
       const color = re ? col('tertiary') : col('primary');
-      L.polyline(o.route.points, { color: '#fff', weight: 9, opacity: 0.85 }).addTo(group);
-      L.polyline(o.route.points, { color, weight: 5, opacity: 0.95, dashArray: o.status === 'in_transit' ? null : '10 8', className: o.status === 'in_transit' && !o.stuck ? 'rl-flow' : '' })
+      L.polyline(line, { color: '#fff', weight: 9, opacity: 0.85 }).addTo(group);
+      L.polyline(line, { color, weight: 5, opacity: 0.95, dashArray: o.status === 'in_transit' ? null : '10 8', className: o.status === 'in_transit' && !o.stuck ? 'rl-flow' : '' })
         .bindTooltip(`${o.vehicle_name || 'Planned route'} to ${o.shelter_name}${re ? ' (re-routed)' : ''}`, { sticky: true }).addTo(group);
     });
   }
@@ -251,6 +309,7 @@
         if (b) b.onclick = () => { m.closePopup(); opts.onRoadAction && opts.onRoadAction(b.dataset.roadId, b.dataset.roadAction); };
       });
       this.fitted = false;
+      RL.on('snap', () => RL.state && this.update(RL.state));
     }
     update(s) {
       const m = this.map; if (!m) return;
@@ -277,6 +336,7 @@
           hit.bindPopup(popup);
           e = this.roads[r.id] = { line, hit };
         } else { e.line.setStyle(style); e.hit.setPopupContent(popup); }
+        if (!e.snapped) { const sn = RL.snapGet(pts); if (sn) { e.line.setLatLngs(sn); e.hit.setLatLngs(sn); e.snapped = true; } }
         if (r.blocked) e.line.bringToFront();
       });
       const wh = s.warehouses, sh = s.shelters;
@@ -322,13 +382,15 @@
       if (!this.map) return;
       this.group = L.layerGroup().addTo(this.map);
       this.trucks = new Trucks(this.map);
+      this.o = order;
       this.draw(order, state);
+      RL.on('snap', () => { if (this.map.getContainer().isConnected && RL.state) { const cur = RL.state.orders.find((x) => x.id === this.o.id); if (cur) this.draw(cur, RL.state); } });
     }
     draw(o, s) {
       this.group.clearLayers();
       const node = Object.fromEntries(s.nodes.map((n) => [n.id, n]));
       s.roads.filter((r) => r.blocked || r.flooded).forEach((r) => {
-        L.polyline([[node[r.a].lat, node[r.a].lng], [node[r.b].lat, node[r.b].lng]], { color: r.blocked ? col('risk-critical') : col('risk-high'), weight: 5, opacity: 0.8, dashArray: r.blocked ? null : '6 6' }).addTo(this.group);
+        L.polyline(RL.snapGet([[node[r.a].lat, node[r.a].lng], [node[r.b].lat, node[r.b].lng]]) || [[node[r.a].lat, node[r.a].lng], [node[r.b].lat, node[r.b].lng]], { color: r.blocked ? col('risk-critical') : col('risk-high'), weight: 5, opacity: 0.8, dashArray: r.blocked ? null : '6 6' }).addTo(this.group);
       });
       const tmp = L.layerGroup().addTo(this.map); this.group.addLayer(tmp);
       if (o.route) {
@@ -339,7 +401,7 @@
         if (d) mk([d.lat, d.lng], 'warehouse', col('primary'));
         if (sh) mk([sh.lat, sh.lng], 'night_shelter', RISKC[sh.risk]);
         this.map.invalidateSize();
-        const bounds = L.latLngBounds(o.route.points.concat(o.old_points || []));
+        const bounds = L.latLngBounds((RL.snapGet(o.route.points) || o.route.points).concat(o.old_points || []));
         this.map.fitBounds(bounds, { padding: [24, 24] });
       } else if (!this.fitted) { const sh = s.shelters.find((x) => x.id === o.shelter_id); if (sh) this.map.setView([sh.lat, sh.lng], 13); }
       this.fitted = true;

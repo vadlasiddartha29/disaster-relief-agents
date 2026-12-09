@@ -63,6 +63,12 @@ API: `GET /state`, `POST /trigger_flood`, `POST /block_road/{road_id}`, `POST /u
 
 The browser needs internet for the Tailwind CDN, Leaflet, fonts and map tiles.
 
+## Real road routes
+
+The browser asks the public OSRM service (OpenStreetMap data, no key) to snap each road and route to real streets,
+caches road shapes locally, and falls back to straight lines if OSRM is unreachable. Planning (distance, ETA,
+blocked roads) still runs on the server graph. For heavy use, point `OSRM` in `static/app.js` at your own OSRM server.
+
 ## 5-step demo
 
 1. Open **/dashboard**. The banner says "Waiting for flood alert". Click **Trigger flood**.

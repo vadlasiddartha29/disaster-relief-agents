@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import sqlite3
+import time
 from contextlib import suppress
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -40,6 +41,10 @@ class Demo:
         self.routes = RouteAgent(self.bus)
         self.orchestrator = Orchestrator(self.bus, self.inventory, self.fleet, self.routes)
         self.started = False
+        self.stage = "waiting"
+        self.banner_override = ""
+        self.banner_override_until = 0.0
+        self.reset_count = 0
         self.db = sqlite3.connect(DB_PATH, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
@@ -50,6 +55,10 @@ class Demo:
     def reset(self) -> None:
         self.state, self.graph = build_seed_state()
         self.started = False
+        self.stage = "waiting"
+        self.banner_override = ""
+        self.banner_override_until = 0.0
+        self.reset_count += 1
         self.db.execute("DELETE FROM orders")
         self.db.execute("DELETE FROM decision_log")
         self.db.commit()
@@ -65,7 +74,23 @@ class Demo:
         self.db.commit()
 
     def snapshot(self) -> dict[str, Any]:
-        return {**self.state, "events": list(self.bus.events), "weather_mode": self.state.get("weather_mode", "simulated"), "agent_mode": "rules-based demo"}
+        active = [o for o in self.state["orders"] if o["status"] == "en_route"]
+        awaiting = [o for o in self.state["orders"] if o["status"] == "awaiting_approval"]
+        if time.monotonic() < self.banner_override_until:
+            banner = self.banner_override
+        elif self.stage == "waiting":
+            banner = "Waiting for flood alert"
+        elif self.stage == "planning":
+            banner = "Flood detected, agents planning"
+        elif active:
+            banner = "Deliveries in progress"
+        elif awaiting:
+            banner = "Flood detected · review proposed deliveries"
+        elif self.state["orders"] and all(o["status"] in {"delivered", "rejected", "delayed"} for o in self.state["orders"]):
+            banner = "Delivery round complete"
+        else:
+            banner = "Flood detected · no delivery proposals yet"
+        return {**self.state, "started": self.started, "events": list(self.bus.events), "weather_mode": self.state.get("weather_mode", "simulated"), "agent_mode": "rule-based demo" if not os.getenv("ANTHROPIC_API_KEY") else "Anthropic-assisted demo", "status_banner": banner, "reset_count": self.reset_count}
 
 
 demo = Demo()
@@ -135,6 +160,8 @@ async def trigger_flood() -> dict[str, Any]:
     if demo.started:
         return {"message": "Flood scenario is already active.", "state": demo.snapshot()}
     demo.started = True
+    demo.stage = "planning"
+    demo.bus.publish("orchestrator", "Flood detected · response planning started", "Hazard, inventory, fleet and route agents are checking the district before dispatch proposals are shown.")
     weather, mode = await fetch_weather()
     demo.state["weather"] = weather
     demo.state["weather_mode"] = mode
@@ -145,6 +172,7 @@ async def trigger_flood() -> dict[str, Any]:
     for edge in demo.state["roads"]:
         demo.graph.edges[edge["from"], edge["to"]]["unsafe"] = edge["unsafe"]
     demo.orchestrator.create_relief_orders(demo.state, demo.graph)
+    demo.stage = "review"
     demo.persist()
     return {"message": "Flood warning assessed; shortages matched to safe supply and vehicles. Approve dispatches in Orders.", "state": demo.snapshot()}
 
@@ -161,6 +189,8 @@ async def block_road(road_id: str) -> dict[str, Any]:
     road["blocked"] = True
     demo.bus.publish("hazard_agent", f"Road blocked: {road['name']}", "A field update marked this segment impassable. Active deliveries are being checked.")
     changed = demo.orchestrator.reroute_active_orders(demo.state, demo.graph, road_id)
+    demo.banner_override = "Rerouting around blocked road"
+    demo.banner_override_until = time.monotonic() + 8
     demo.persist()
     return {"message": f"Road blocked. Re-routed {changed} active delivery(s).", "state": demo.snapshot()}
 

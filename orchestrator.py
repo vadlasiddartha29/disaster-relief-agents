@@ -62,7 +62,7 @@ class Orchestrator:
                 self.routes.announce(path, distance)
                 self.inventory.reserve(warehouse, shelter, item, quantity)
                 vehicle["status"] = "reserved"
-                order = {"id": str(uuid.uuid4())[:8], "shelter_id": shelter["id"], "shelter": shelter["name"], "warehouse_id": warehouse["id"], "warehouse": warehouse["name"], "vehicle_id": vehicle["id"], "vehicle": vehicle["name"], "item": item, "quantity": quantity, "status": "awaiting_approval", "path": path, "distance_km": distance, "progress": 0}
+                order = {"id": str(uuid.uuid4())[:8], "shelter_id": shelter["id"], "shelter": shelter["name"], "warehouse_id": warehouse["id"], "warehouse": warehouse["name"], "vehicle_id": vehicle["id"], "vehicle": vehicle["name"], "item": item, "quantity": quantity, "status": "awaiting_approval", "path": path, "distance_km": distance, "progress": 0, "rerouted": False}
                 state["orders"].append(order)
                 self.bus.publish("orchestrator", f"Dispatch proposal: {quantity} {item} → {shelter['name']}", f"Matched {warehouse['name']}, {vehicle['name']} and a {distance} km safe route. Awaiting human approval.", "order")
         if not state["orders"]:
@@ -102,9 +102,11 @@ class Orchestrator:
                 order["path"] = path
                 order["progress"] = 0
                 order["distance_km"] = distance
+                order["rerouted"] = True
                 vehicle = next(v for v in state["vehicles"] if v["id"] == order["vehicle_id"])
                 vehicle["route"], vehicle["node"] = path, path[0]
                 self.routes.announce(path, distance, f"Replanned after road {road_id} was blocked; path starts at current vehicle location.")
+                self.bus.publish("orchestrator", f"New route set for {order['vehicle']}", f"{road_id} is closed, so the delivery now follows a different open route to {order['shelter']}.")
                 changed += 1
             else:
                 order["status"] = "delayed"

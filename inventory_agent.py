@@ -13,7 +13,7 @@ class InventoryAgent:
         candidates.sort(key=lambda w: ((w["lat"] - shelter["lat"]) ** 2 + (w["lon"] - shelter["lon"]) ** 2, w["id"]))
         if candidates:
             source = candidates[0]
-            self.bus.publish("inventory_agent", f"Supply found: {quantity} {item} from {source['name']}", f"Nearest warehouse with sufficient unreserved stock; {source['stock'][item]} units available.")
+            self.bus.publish("inventory_agent", f"Warehouse found: {source['name']}", f"{source['stock'][item]} units of {item} available; reserving {quantity} for {shelter['name']}.")
             return source
         self.bus.publish("inventory_agent", f"Shortage unresolved: {item}", f"No warehouse has {quantity} available units.", "warning")
         return None

@@ -11,7 +11,11 @@ def build_seed_state():
         "N16": (17.365, 78.475), "N17": (17.365, 78.485), "N18": (17.365, 78.495), "N19": (17.365, 78.505), "N20": (17.365, 78.515),
         "N21": (17.355, 78.475), "N22": (17.355, 78.485), "N23": (17.355, 78.495), "N24": (17.355, 78.505), "N25": (17.355, 78.515),
     }
-    zones = [{"id": "z-north", "name": "North Bank", "nodes": ["N01", "N02", "N03", "N04", "N05"], "exposure": 5}, {"id": "z-central", "name": "Central Ward", "nodes": ["N06", "N07", "N08", "N09", "N10", "N11", "N12", "N13", "N14", "N15"], "exposure": 28}, {"id": "z-south", "name": "South Lowlands", "nodes": ["N16", "N17", "N18", "N19", "N20", "N21", "N22", "N23", "N24", "N25"], "exposure": 55}]
+    zones = [
+        {"id": "z-north", "name": "North Bank", "nodes": ["N01", "N02", "N03", "N04", "N05"], "bounds": [[17.400, 78.469], [17.400, 78.521], [17.390, 78.521], [17.390, 78.469]], "exposure": 5},
+        {"id": "z-central", "name": "Central Ward", "nodes": ["N06", "N07", "N08", "N09", "N10", "N11", "N12", "N13", "N14", "N15"], "bounds": [[17.390, 78.469], [17.390, 78.521], [17.370, 78.521], [17.370, 78.469]], "exposure": 28},
+        {"id": "z-south", "name": "South Lowlands", "nodes": ["N16", "N17", "N18", "N19", "N20", "N21", "N22", "N23", "N24", "N25"], "bounds": [[17.370, 78.469], [17.370, 78.521], [17.350, 78.521], [17.350, 78.469]], "exposure": 55},
+    ]
     roads, graph = [], nx.Graph()
     for node, (lat, lon) in centers.items(): graph.add_node(node, lat=lat, lon=lon)
     def add_edge(a, b, name):
@@ -36,7 +40,7 @@ def build_seed_state():
     vehicles=[]
     for i,(node,cap,fuel) in enumerate([("N01",55,88),("N06",70,75),("N12",45,92),("N17",65,81),("N21",60,68),("N25",80,95)],1):
         vehicles.append({"id":f"v{i}","name":f"Relief Truck {i}","node":node,"lat":centers[node][0],"lon":centers[node][1],"capacity":cap,"fuel":fuel,"status":"available","route":[]})
-    state={"nodes":[{"id":n,"lat":p[0],"lon":p[1]} for n,p in centers.items()],"zones":zones,"shelters":shelters,"warehouses":warehouses,"vehicles":vehicles,"roads":roads,"orders":[],"weather":{"rain_mm":0,"source":"Waiting for flood trigger"},"weather_mode":"simulated"}
+    state={"nodes":[{"id":n,"lat":p[0],"lon":p[1]} for n,p in centers.items()],"zones":zones,"shelters":shelters,"warehouses":warehouses,"vehicles":vehicles,"roads":roads,"orders":[],"weather":{"rain_mm":0,"source":"Waiting for flood trigger"},"weather_mode":"waiting"}
     return state, graph
 
 

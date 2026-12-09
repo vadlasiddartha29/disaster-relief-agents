@@ -120,3 +120,9 @@ site address. Or open the pages once with `?api=https://your-server`.
 - Security headers on every response: CSP, `X-Frame-Options: DENY`, `nosniff`, no referrer, locked-down permissions.
 - Input checks on all ids, request size limit, per-IP rate limit (90 actions/min), cap on live connections, API docs endpoints disabled.
 - All text shown in the UI is HTML-escaped; no secrets are sent to the browser; the API key is read only from the environment.
+
+## Deploy on Vercel (frontend + backend, two projects, same repo)
+
+1. **Backend project** — import the repo, branch `claude/gifted-euler-s7b7yj`, Root Directory `./`. Vercel detects FastAPI from `main.py`. Optionally set `RELIEFLINK_CORS_ORIGINS` to the frontend URL.
+2. **Frontend project** — import the same repo, Root Directory `static`, Framework "Other". Set `RELIEFLINK_API` to the backend URL (no trailing slash). Leave it empty to run the agents fully in the browser.
+3. If the backend is unreachable the site falls back to browser mode automatically.

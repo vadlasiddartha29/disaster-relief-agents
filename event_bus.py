@@ -15,7 +15,8 @@ import time
 from datetime import datetime, timezone
 from typing import Any
 
-DB_PATH = os.environ.get("RELIEFLINK_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "relieflink.db"))
+_DEFAULT_DB = "/tmp/relieflink.db" if os.environ.get("VERCEL") else os.path.join(os.path.dirname(os.path.abspath(__file__)), "relieflink.db")
+DB_PATH = os.environ.get("RELIEFLINK_DB", _DEFAULT_DB)
 
 AGENTS = ["hazard", "inventory", "fleet", "route", "orchestrator", "human", "system"]
 

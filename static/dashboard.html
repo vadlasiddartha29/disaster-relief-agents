@@ -12,58 +12,31 @@
 <body class="bg-background text-on-surface font-body">
   <div id="rl-header"></div>
 
-  <main id="main" class="max-w-container mx-auto px-gutter md:px-margin py-6 pb-24 md:pb-8">
-    <!-- loading -->
-    <div data-view="loading" class="space-y-4" aria-busy="true">
-      <div class="skeleton h-20"></div><div class="skeleton h-14"></div>
-      <div class="grid lg:grid-cols-12 gap-4"><div class="skeleton h-[420px] lg:col-span-8"></div><div class="skeleton h-[420px] lg:col-span-4"></div></div>
-    </div>
-    <!-- error -->
-    <div data-view="error" class="hidden rl-card p-8 text-center max-w-xl mx-auto" role="alert">
+  <main id="main" class="lg:h-[calc(100vh-4rem)]">
+    <div data-view="loading" class="p-6 space-y-4" aria-busy="true"><div class="skeleton h-16"></div><div class="skeleton h-[60vh]"></div></div>
+    <div data-view="error" class="hidden rl-card p-8 text-center max-w-xl mx-auto mt-10" role="alert">
       <span class="material-symbols-outlined text-error" style="font-size:40px">cloud_off</span>
       <h1 class="text-headline-md mt-2">We can't reach the relief network</h1>
       <p data-error-text class="text-on-surface-variant mt-1"></p>
       <button data-retry class="rl-btn rl-btn-primary mt-4">Try again</button>
     </div>
 
-    <!-- content -->
-    <div data-view="ready" class="hidden space-y-4">
+    <div data-view="ready" class="hidden flex flex-col lg:flex-row lg:h-full">
       <h1 class="sr-only">Live relief dashboard</h1>
 
-      <!-- status banner + actions -->
-      <section id="banner" class="rounded-xl border p-4 flex flex-col lg:flex-row lg:items-center gap-3 justify-between" aria-live="polite">
-        <div class="flex items-start gap-3 min-w-0">
-          <span id="banner-icon" class="material-symbols-outlined icon-fill" style="font-size:28px">radar</span>
+      <!-- MAP -->
+      <section class="relative flex-1 min-w-0" aria-label="Relief network map">
+        <div id="map" class="h-[52vh] min-h-[340px] lg:h-full w-full bg-surface-container"></div>
+        <!-- floating status -->
+        <div id="banner" class="absolute z-[500] top-3 left-3 right-3 lg:right-auto lg:max-w-[440px] rounded-xl border backdrop-blur shadow-raised px-4 py-3 flex items-start gap-3" aria-live="polite">
+          <span id="banner-icon" class="material-symbols-outlined icon-fill mt-0.5" style="font-size:26px">radar</span>
           <div class="min-w-0">
-            <p class="font-mono text-label-sm uppercase text-on-surface-variant">Status</p>
-            <p id="banner-text" class="font-heading text-title-md font-bold leading-tight">Waiting for flood alert</p>
-            <div id="banner-badges" class="flex flex-wrap gap-2 mt-2"></div>
+            <p class="font-mono text-label-sm uppercase text-on-surface-variant leading-none">Status</p>
+            <p id="banner-text" class="font-heading text-title-md font-bold leading-snug">Waiting for flood alert</p>
+            <div id="banner-badges" class="flex flex-wrap gap-1.5 mt-1.5"></div>
           </div>
         </div>
-        <div class="flex flex-wrap gap-2">
-          <button id="btn-flood" class="rl-btn rl-btn-primary" title="Simulate a heavy flood. The agents will plan relief deliveries."><span class="material-symbols-outlined">thunderstorm</span>Trigger flood</button>
-          <button id="btn-block" class="rl-btn rl-btn-danger" title="Close a road ahead of a moving truck to watch the Route agent re-plan"><span class="material-symbols-outlined">block</span>Block a road</button>
-          <button id="btn-reset" class="rl-btn rl-btn-secondary" title="Clear everything and start the demo again"><span class="material-symbols-outlined">restart_alt</span>Reset demo</button>
-        </div>
-      </section>
-
-      <!-- guided steps -->
-      <nav aria-label="Demo steps"><ol id="steps" class="grid grid-cols-2 md:grid-cols-4 gap-2"></ol></nav>
-
-      <!-- live numbers -->
-      <section aria-label="Key numbers" class="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div class="rl-card p-4 flex items-center gap-3" title="Shelters in medium, high or critical flood risk"><span class="w-11 h-11 rounded-full flex items-center justify-center" style="background:var(--c-risk-high-container);color:var(--c-risk-high)"><span class="material-symbols-outlined icon-fill">warning</span></span><div><div id="k-risk" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant">Shelters at risk</div></div></div>
-        <div class="rl-card p-4 flex items-center gap-3" title="Delivery plans waiting for your approval"><span class="w-11 h-11 rounded-full flex items-center justify-center" style="background:var(--c-risk-medium-container);color:#8a6200"><span class="material-symbols-outlined icon-fill">hourglass_top</span></span><div><div id="k-pend" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant">Need approval</div></div></div>
-        <div class="rl-card p-4 flex items-center gap-3" title="Trucks currently driving"><span class="w-11 h-11 rounded-full flex items-center justify-center bg-primary-container text-primary"><span class="material-symbols-outlined icon-fill">local_shipping</span></span><div><div id="k-move" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant">Trucks moving</div></div></div>
-        <div class="rl-card p-4 flex items-center gap-3" title="People in shelters that have received their delivery"><span class="w-11 h-11 rounded-full flex items-center justify-center bg-secondary-container text-secondary"><span class="material-symbols-outlined icon-fill">groups</span></span><div><div id="k-people" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant">People resupplied</div></div></div>
-      </section>
-
-      <div class="grid lg:grid-cols-12 gap-4">
-        <div class="lg:col-span-8 space-y-4 min-w-0">
-          <!-- map -->
-          <section class="rl-card overflow-hidden relative" aria-label="Relief network map">
-            <div id="map" class="h-[52vh] min-h-[340px] lg:h-[560px] w-full bg-surface-container"></div>
-            <details id="legend" class="absolute left-3 bottom-3 z-[500] bg-surface/95 border border-outline-variant rounded-lg shadow-card max-w-[220px] max-h-[calc(100%-24px)] overflow-y-auto">
+        <details id="legend" class="absolute left-3 bottom-3 z-[500] bg-surface/95 backdrop-blur border border-outline-variant rounded-xl shadow-raised max-w-[220px] max-h-[calc(100%-24px)] overflow-y-auto">
               <summary class="cursor-pointer select-none px-3 py-2 text-label-md font-bold flex items-center gap-1" title="Show or hide the map key"><span class="material-symbols-outlined" style="font-size:18px">layers</span>Map key</summary>
               <ul class="px-3 pb-3 space-y-1.5 text-label-sm text-on-surface-variant">
                 <li title="Shaded areas show flood risk from rainfall" class="font-bold text-on-surface">Flood zones</li>
@@ -83,41 +56,53 @@
                 <li class="flex items-center gap-2" title="Delivery truck on the move"><span class="material-symbols-outlined icon-fill text-primary" style="font-size:18px">local_shipping</span>Truck</li>
               </ul>
             </details>
-          </section>
+      </section>
 
-          <div class="grid md:grid-cols-2 gap-4">
-            <section class="rl-card p-4" aria-labelledby="wx-h">
-              <div class="flex items-center justify-between gap-2 mb-3"><h2 id="wx-h" class="text-title-md">Weather by zone</h2><span id="wx-badge"></span></div>
-              <ul id="weather" class="space-y-3"></ul>
-            </section>
-            <section class="rl-card p-4" aria-labelledby="fl-h">
-              <h2 id="fl-h" class="text-title-md mb-3">Trucks</h2>
-              <ul id="fleet" class="space-y-2"></ul>
-            </section>
+      <!-- SIDE PANEL -->
+      <aside class="lg:w-[420px] shrink-0 bg-surface border-b lg:border-b-0 lg:border-l border-outline-variant flex flex-col lg:h-full min-h-0">
+        <div class="p-4 space-y-4 border-b border-outline-variant">
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-flood" class="rl-btn rl-btn-primary col-span-2" title="Simulate a heavy flood. The agents will plan relief deliveries."><span class="material-symbols-outlined">thunderstorm</span>Trigger flood</button>
+            <button id="btn-block" class="rl-btn rl-btn-danger" title="Close a road ahead of a moving truck to watch the Route agent re-plan"><span class="material-symbols-outlined">block</span>Block a road</button>
+            <button id="btn-reset" class="rl-btn rl-btn-secondary" title="Clear everything and start the demo again"><span class="material-symbols-outlined">restart_alt</span>Reset demo</button>
           </div>
+          <nav aria-label="Demo steps"><ol id="steps" class="grid grid-cols-4 gap-1"></ol></nav>
+          <section aria-label="Key numbers" class="grid grid-cols-4 gap-2 text-center">
+            <div class="rounded-lg bg-surface-container py-2" title="Shelters in medium, high or critical flood risk"><div id="k-risk" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant mt-1">At risk</div></div>
+            <div class="rounded-lg bg-surface-container py-2" title="Delivery plans waiting for your approval"><div id="k-pend" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant mt-1">To approve</div></div>
+            <div class="rounded-lg bg-surface-container py-2" title="Trucks currently driving"><div id="k-move" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant mt-1">Moving</div></div>
+            <div class="rounded-lg bg-surface-container py-2" title="People in shelters that have received their delivery"><div id="k-people" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant mt-1">Helped</div></div>
+          </section>
         </div>
 
-        <!-- right-hand tabs -->
-        <aside class="lg:col-span-4 min-w-0">
-          <div class="rl-card flex flex-col lg:max-h-[760px]">
-            <div role="tablist" aria-label="Proposals and live decisions" class="grid grid-cols-2 border-b border-outline-variant">
-              <button role="tab" id="tab-p" aria-selected="true" aria-controls="panel-p" class="tab px-3 py-3 text-body-sm font-bold flex items-center justify-center gap-2" title="Delivery plans waiting for you">Delivery proposals <span id="p-count" class="rl-chip chip-pending">0</span></button>
-              <button role="tab" id="tab-l" aria-selected="false" aria-controls="panel-l" class="tab px-3 py-3 text-body-sm font-bold flex items-center justify-center gap-2" title="What the agents are deciding right now">Live decisions</button>
+        <div role="tablist" aria-label="Panels" class="grid grid-cols-4 border-b border-outline-variant">
+          <button role="tab" id="tab-p" aria-selected="true" aria-controls="panel-p" class="tab" title="Delivery plans waiting for you">Proposals <span id="p-count" class="rl-chip chip-pending">0</span></button>
+          <button role="tab" id="tab-l" aria-selected="false" aria-controls="panel-l" class="tab" title="What the agents are deciding right now">Decisions</button>
+          <button role="tab" id="tab-w" aria-selected="false" aria-controls="panel-w" class="tab" title="Rainfall and flood risk by zone">Weather</button>
+          <button role="tab" id="tab-f" aria-selected="false" aria-controls="panel-f" class="tab" title="Trucks, fuel and capacity">Trucks</button>
+        </div>
+        <div class="flex-1 min-h-0 overflow-y-auto">
+          <div id="panel-p" role="tabpanel" aria-labelledby="tab-p" class="p-3">
+            <div id="p-toolbar" class="hidden flex items-center justify-between gap-2 mb-3">
+              <button id="btn-all" class="rl-btn rl-btn-primary rl-btn-sm" title="Approve every proposal that needs approval"><span class="material-symbols-outlined">done_all</span>Approve all</button>
+              <a href="/proposals" class="text-body-sm font-bold text-primary hover:underline">Full details</a>
             </div>
-            <div id="panel-p" role="tabpanel" aria-labelledby="tab-p" class="p-3 overflow-y-auto flex-1">
-              <div id="p-toolbar" class="hidden flex items-center justify-between gap-2 mb-3">
-                <button id="btn-all" class="rl-btn rl-btn-primary rl-btn-sm" title="Approve every proposal that needs approval"><span class="material-symbols-outlined">done_all</span>Approve all</button>
-                <a href="/proposals" class="text-body-sm font-bold text-primary hover:underline">Full details</a>
-              </div>
-              <div id="p-list" class="space-y-3"></div>
-            </div>
-            <div id="panel-l" role="tabpanel" aria-labelledby="tab-l" class="p-3 overflow-y-auto flex-1 hidden">
-              <ul id="l-list" class="space-y-3"></ul>
-              <a href="/activity" class="block text-center text-body-sm font-bold text-primary hover:underline mt-3">Open full activity log</a>
-            </div>
+            <div id="p-list" class="space-y-3"></div>
           </div>
-        </aside>
-      </div>
+          <div id="panel-l" role="tabpanel" aria-labelledby="tab-l" class="p-3 hidden">
+            <ul id="l-list" class="space-y-3"></ul>
+            <a href="/activity" class="block text-center text-body-sm font-bold text-primary hover:underline mt-3">Open full activity log</a>
+          </div>
+          <div id="panel-w" role="tabpanel" aria-labelledby="tab-w" class="p-4 hidden">
+            <div class="flex items-center justify-between gap-2 mb-3"><h2 class="text-title-md">Weather by zone</h2><span id="wx-badge"></span></div>
+            <ul id="weather" class="space-y-3"></ul>
+          </div>
+          <div id="panel-f" role="tabpanel" aria-labelledby="tab-f" class="p-4 hidden">
+            <h2 class="text-title-md mb-3">Trucks</h2>
+            <ul id="fleet" class="space-y-3"></ul>
+          </div>
+        </div>
+      </aside>
     </div>
   </main>
 
@@ -141,7 +126,7 @@
     function renderBanner(s) {
       const b = s.banner, t = TONES[b.tone] || TONES.idle;
       const el = $('banner');
-      el.style.background = t[0]; el.style.borderColor = t[1];
+      el.style.background = t[0].replace('var(--c-surface-container)','rgba(255,255,255,.92)'); el.style.borderColor = t[1];
       $('banner-icon').textContent = t[2]; $('banner-icon').style.color = t[3];
       $('banner-text').textContent = b.text;
       $('banner-badges').innerHTML = RL.weatherBadge(s.weather) + RL.liveBadge() +
@@ -164,11 +149,10 @@
       ];
       $('steps').innerHTML = steps.map((st, i) => {
         const state = done[i] ? 'done' : i === cur ? 'current' : 'todo';
-        const cls = state === 'current' ? 'border-primary bg-primary-container' : state === 'done' ? 'border-outline-variant bg-surface' : 'border-outline-variant bg-surface opacity-80';
-        const dot = state === 'done' ? 'bg-secondary text-on-primary' : state === 'current' ? 'bg-primary text-on-primary' : 'bg-surface-container-high text-on-surface-variant';
-        return `<li class="rounded-full border ${cls} pl-2 pr-4 py-1.5 flex items-center gap-2.5" ${state === 'current' ? 'aria-current="step"' : ''}>
-          <span class="w-7 h-7 shrink-0 rounded-full flex items-center justify-center font-bold text-label-md ${dot}">${state === 'done' ? '<span class="material-symbols-outlined" style="font-size:18px">check</span>' : i + 1}</span>
-          <span class="min-w-0"><span class="block font-bold text-body-sm leading-tight">${st[0]}</span><span class="hidden md:block text-label-sm text-on-surface-variant leading-tight">${state === 'current' ? st[2] : state === 'done' ? 'Done' : 'Next'}</span></span></li>`;
+        const dot = state === 'done' ? 'bg-secondary text-on-primary' : state === 'current' ? 'bg-primary text-on-primary ring-4 ring-primary-container' : 'bg-surface-container-high text-on-surface-variant';
+        return `<li class="flex flex-col items-center text-center gap-1" ${state === 'current' ? 'aria-current="step"' : ''} title="${st[2]}">
+          <span class="w-8 h-8 rounded-full flex items-center justify-center font-bold text-label-md transition ${dot}">${state === 'done' ? '<span class="material-symbols-outlined" style="font-size:18px">check</span>' : i + 1}</span>
+          <span class="text-label-sm leading-tight ${state === 'current' ? 'font-bold text-primary' : 'text-on-surface-variant'}">${st[0]}</span></li>`;
       }).join('');
     }
 
@@ -300,13 +284,12 @@
 
     // tabs
     function tab(which) {
-      $('tab-p').setAttribute('aria-selected', which === 'p'); $('tab-l').setAttribute('aria-selected', which === 'l');
-      $('panel-p').classList.toggle('hidden', which !== 'p'); $('panel-l').classList.toggle('hidden', which !== 'l');
+      ['p', 'l', 'w', 'f'].forEach((t) => { $('tab-' + t).setAttribute('aria-selected', t === which); $('panel-' + t).classList.toggle('hidden', t !== which); });
       if (which === 'p') RL.markViewed();
     }
-    $('tab-p').onclick = () => tab('p'); $('tab-l').onclick = () => tab('l');
+    ['p', 'l', 'w', 'f'].forEach((t) => ($('tab-' + t).onclick = () => tab(t)));
     const tabCss = document.createElement('style');
-    tabCss.textContent = '.tab{color:var(--c-on-surface-variant);border-bottom:3px solid transparent;min-height:48px}.tab[aria-selected=true]{color:var(--c-primary);border-bottom-color:var(--c-primary);background:var(--c-surface-container)}';
+    tabCss.textContent = '.tab{display:flex;align-items:center;justify-content:center;gap:.35rem;font-weight:700;font-size:.8rem;color:var(--c-on-surface-variant);border-bottom:3px solid transparent;min-height:46px;padding:0 .25rem;transition:color .2s,background-color .2s}.tab:hover{background:var(--c-surface-container)}.tab[aria-selected=true]{color:var(--c-primary);border-bottom-color:var(--c-primary)}';
     document.head.appendChild(tabCss);
 
     RL.start();

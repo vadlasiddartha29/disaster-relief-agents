@@ -174,9 +174,10 @@
       el.innerHTML = '<div class="h-full flex flex-col items-center justify-center gap-2 p-6 text-center text-on-surface-variant"><span class="material-symbols-outlined" style="font-size:36px">map</span><p class="font-bold">The map could not load.</p><p class="text-body-sm">Check your internet connection and reload the page. Your data is safe.</p></div>';
       return null;
     }
-    const map = L.map(el, { zoomControl: opts.interactive !== false, dragging: opts.interactive !== false, scrollWheelZoom: opts.interactive !== false && !opts.noWheel,
+    const map = L.map(el, { zoomControl: false, dragging: opts.interactive !== false, scrollWheelZoom: opts.interactive !== false && !opts.noWheel,
       doubleClickZoom: opts.interactive !== false, touchZoom: opts.interactive !== false, boxZoom: false, keyboard: opts.interactive !== false, attributionControl: opts.attribution !== false });
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    if (opts.interactive !== false) L.control.zoom({ position: 'bottomright' }).addTo(map);
     map.setView([17.42, 78.47], 11);
     map.createPane('zones'); map.getPane('zones').style.zIndex = 350;
     return map;

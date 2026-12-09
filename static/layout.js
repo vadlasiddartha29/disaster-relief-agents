@@ -65,7 +65,7 @@
   .skeleton{background:linear-gradient(90deg,var(--c-surface-container) 25%,var(--c-surface-container-high) 37%,var(--c-surface-container) 63%);background-size:400% 100%;animation:rl-shimmer 1.4s ease infinite;border-radius:.5rem}
   @keyframes rl-shimmer{0%{background-position:100% 50%}100%{background-position:0 50%}}
   .rl-toasts{position:fixed;right:1rem;bottom:5.5rem;z-index:3000;display:flex;flex-direction:column;gap:.5rem;max-width:min(92vw,360px)}
-  @media(min-width:768px){.rl-toasts{bottom:1.5rem}}
+  @media(min-width:1024px){.rl-toasts{left:1rem;right:auto;bottom:4.5rem}}
   .rl-toast{background:var(--c-on-surface);color:#fff;padding:.7rem 1rem;border-radius:.5rem;box-shadow:0 4px 16px rgba(23,28,34,.25);font-size:.875rem;font-weight:600;animation:rl-in .25s ease}
   .rl-toast.error{background:var(--c-error)} .rl-toast.success{background:var(--c-secondary)}
   @keyframes rl-in{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}

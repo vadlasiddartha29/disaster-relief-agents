@@ -267,7 +267,7 @@
     }
     const map = L.map(el, { zoomControl: false, dragging: opts.interactive !== false, scrollWheelZoom: opts.interactive !== false && !opts.noWheel,
       doubleClickZoom: opts.interactive !== false, touchZoom: opts.interactive !== false, boxZoom: false, keyboard: opts.interactive !== false, attributionControl: opts.attribution !== false });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 19, attribution: '&copy; OpenStreetMap contributors &copy; CARTO' }).addTo(map);
     if (opts.interactive !== false) L.control.zoom({ position: 'bottomright' }).addTo(map);
     map.setView([17.42, 78.47], 11);
     map.createPane('zones'); map.getPane('zones').style.zIndex = 350;

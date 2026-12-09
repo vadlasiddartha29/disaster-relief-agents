@@ -66,7 +66,7 @@
         </div>
         <div class="grid grid-cols-3 gap-2 mt-4">${tiles}</div>
         <dl class="grid grid-cols-2 gap-x-4 gap-y-2 mt-4">${rows}</dl>
-        ${o.status === 'in_transit' ? '<div class="h-2 bg-surface-container-high rounded-full mt-4 overflow-hidden" title="Trip progress"><div data-prog class="h-full bg-primary transition-all" style="width:'+o.progress_pct+'%"></div></div>' : ''}
+        ${o.status === 'in_transit' ? '<div class="h-2 bg-surface-container-high rounded-full mt-4 overflow-hidden" title="Trip progress"><div data-prog class="h-full bg-primary rl-progress" style="width:'+o.progress_pct+'%"></div></div>' : ''}
         ${note}${hold}
       </div>
       <div data-mini class="h-44 bg-surface-container border-y border-outline-variant ${o.route ? '' : 'hidden'}" aria-label="Route preview map"></div>
@@ -79,7 +79,7 @@
 
     function fill(o, s) {
       let c = cards[o.id];
-      if (!c) { const el = document.createElement('article'); el.className = 'rl-card overflow-hidden'; el.dataset.order = o.id; $('cards').appendChild(el); c = cards[o.id] = { el, sig: null, mini: null }; }
+      if (!c) { const el = document.createElement('article'); el.className = 'rl-card overflow-hidden rl-hover rl-new'; el.dataset.order = o.id; $('cards').appendChild(el); c = cards[o.id] = { el, sig: null, mini: null }; }
       if (c.sig !== sig(o)) {
         const open = c.el.querySelector('details') && c.el.querySelector('details').open;
         c.el.innerHTML = cardHtml(o, s); c.sig = sig(o);

@@ -50,6 +50,14 @@
       <!-- guided steps -->
       <nav aria-label="Demo steps"><ol id="steps" class="grid grid-cols-2 md:grid-cols-4 gap-2"></ol></nav>
 
+      <!-- live numbers -->
+      <section aria-label="Key numbers" class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="rl-card p-4 flex items-center gap-3" title="Shelters in medium, high or critical flood risk"><span class="w-11 h-11 rounded-full flex items-center justify-center" style="background:var(--c-risk-high-container);color:var(--c-risk-high)"><span class="material-symbols-outlined icon-fill">warning</span></span><div><div id="k-risk" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant">Shelters at risk</div></div></div>
+        <div class="rl-card p-4 flex items-center gap-3" title="Delivery plans waiting for your approval"><span class="w-11 h-11 rounded-full flex items-center justify-center" style="background:var(--c-risk-medium-container);color:#8a6200"><span class="material-symbols-outlined icon-fill">hourglass_top</span></span><div><div id="k-pend" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant">Need approval</div></div></div>
+        <div class="rl-card p-4 flex items-center gap-3" title="Trucks currently driving"><span class="w-11 h-11 rounded-full flex items-center justify-center bg-primary-container text-primary"><span class="material-symbols-outlined icon-fill">local_shipping</span></span><div><div id="k-move" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant">Trucks moving</div></div></div>
+        <div class="rl-card p-4 flex items-center gap-3" title="People in shelters that have received their delivery"><span class="w-11 h-11 rounded-full flex items-center justify-center bg-secondary-container text-secondary"><span class="material-symbols-outlined icon-fill">groups</span></span><div><div id="k-people" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant">People resupplied</div></div></div>
+      </section>
+
       <div class="grid lg:grid-cols-12 gap-4">
         <div class="lg:col-span-8 space-y-4 min-w-0">
           <!-- map -->
@@ -178,11 +186,11 @@
       }
       $('p-list').innerHTML = orders.map((o) => {
         const open = openIds.has(o.id);
-        return `<article class="border border-outline-variant rounded-lg p-3 bg-surface" data-order="${o.id}">
+        return `<article class="border border-outline-variant rounded-lg p-3 bg-surface rl-hover" data-order="${o.id}">
           <div class="flex items-start justify-between gap-2"><h3 class="font-heading font-bold text-body-md leading-tight">${RL.esc(o.shelter_name)}</h3>${RL.chip(o)}</div>
           <p class="flex flex-wrap gap-x-3 gap-y-1 text-body-sm text-on-surface-variant mt-2">${itemsHtml(o)}</p>
           <p class="text-body-sm text-on-surface-variant mt-1">${o.vehicle_name ? `${RL.esc(o.vehicle_name)} from ${RL.esc(o.depot_name)}` : RL.esc(o.hold_reason || 'Planning')}${o.route ? ` · ${RL.fmt.km(o.distance_km)} · ETA <b data-eta="${o.id}">${RL.fmt.eta(o.eta_min)}</b>` : ''}</p>
-          ${o.status === 'in_transit' ? `<div class="h-1.5 bg-surface-container-high rounded-full mt-2 overflow-hidden"><div data-prog="${o.id}" class="h-full bg-primary transition-all" style="width:${o.progress_pct}%"></div></div>` : ''}
+          ${o.status === 'in_transit' ? `<div class="h-1.5 bg-surface-container-high rounded-full mt-2 overflow-hidden"><div data-prog="${o.id}" class="h-full bg-primary rl-progress" style="width:${o.progress_pct}%"></div></div>` : ''}
           <div class="flex flex-wrap items-center gap-2 mt-3">
             ${o.status === 'pending' ? `<button class="rl-btn rl-btn-primary rl-btn-sm" data-act="approve" data-id="${o.id}" title="Send this truck now"><span class="material-symbols-outlined">check</span>Approve</button>
               <button class="rl-btn rl-btn-danger rl-btn-sm" data-act="reject" data-id="${o.id}" title="Cancel this proposal and free the truck and stock"><span class="material-symbols-outlined">close</span>Reject</button>` : ''}
@@ -225,6 +233,9 @@
         if (lastEpoch !== s.epoch) { map.resetLayers(); map.update(s); map.fit(s); lastEpoch = s.epoch; }
         else map.update(s);
       }
+      const risk = s.shelters.filter((x) => x.risk !== 'low').length;
+      const people = s.orders.filter((o) => o.status === 'delivered').reduce((a, o) => a + (s.shelters.find((x) => x.id === o.shelter_id) || { people: 0 }).people, 0);
+      RL.countUp($('k-risk'), s.flood_active ? risk : 0); RL.countUp($('k-pend'), s.counts.pending); RL.countUp($('k-move'), s.counts.in_transit); RL.countUp($('k-people'), people);
       renderBanner(s); renderSteps(s); renderProposals(s); renderWeather(s); renderFleet(s); renderLog();
       $('btn-flood').disabled = s.planning;
       $('btn-flood').lastChild.textContent = s.planning ? 'Agents planning…' : 'Trigger flood';
@@ -232,7 +243,12 @@
     RL.on('state', render);
     RL.on('viewed', () => RL.state && renderSteps(RL.state));
     RL.on('conn', () => RL.state && renderBanner(RL.state));
-    RL.on('message', renderLog);
+    RL.on('message', (m) => {
+      renderLog();
+      const first = $('l-list').firstElementChild; if (first) first.classList.add('rl-new');
+      if (/^Delivered!/.test(m.text)) { RL.confetti(); RL.toast('🎉 ' + m.text, 'success'); }
+      if (m.agent === 'route' && /re-routed/i.test(m.text)) RL.toast('Route agent: ' + m.text, 'info');
+    });
     RL.on('tick', (t) => {
       renderBanner(RL.state);
       if (map && map.map) map.trucks.set(t.trucks);

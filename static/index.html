@@ -12,7 +12,7 @@
   <div id="rl-header"></div>
   <main id="main">
     <!-- hero -->
-    <section class="max-w-container mx-auto px-gutter md:px-margin pt-10 md:pt-16 pb-10 grid lg:grid-cols-2 gap-10 items-center">
+    <section class="relative overflow-hidden"><div class="rl-blob" style="width:340px;height:340px;background:var(--c-primary-container);left:-80px;top:-60px"></div><div class="max-w-container mx-auto px-gutter md:px-margin pt-10 md:pt-16 pb-10 grid lg:grid-cols-2 gap-10 items-center relative">
       <div>
         <span class="rl-chip chip-in_transit"><span class="material-symbols-outlined" style="font-size:14px">emergency_share</span>AI agents for disaster relief</span>
         <h1 class="text-headline-lg md:text-display-lg mt-4">Relief supplies, routed in minutes. Approved by people.</h1>
@@ -23,34 +23,56 @@
         </div>
         <p id="live-status" class="mt-5 text-body-sm text-on-surface-variant" aria-live="polite"></p>
       </div>
-      <!-- sample decision card -->
-      <div class="rl-card p-4 md:p-5" aria-label="Example of the agents talking">
-        <div class="flex items-center justify-between mb-3"><h2 class="text-title-md">What the agents say</h2><span class="rl-chip chip-pending">Example</span></div>
-        <ul class="space-y-3">
-          <li class="border-l-4 pl-3" style="border-color:var(--c-agent-hazard)"><span class="font-bold text-label-md" style="color:var(--c-agent-hazard)">Hazard agent</span><p class="text-body-sm">Heavy rain over the Musi River Basin: risk is CRITICAL. 3 roads are unsafe.</p></li>
-          <li class="border-l-4 pl-3" style="border-color:var(--c-agent-inventory)"><span class="font-bold text-label-md" style="color:var(--c-agent-inventory)">Inventory agent</span><p class="text-body-sm">Chaderghat Hall needs 1,112 L of water. LB Nagar is nearer but short of medicine, so I'm using Secunderabad.</p></li>
-          <li class="border-l-4 pl-3" style="border-color:var(--c-agent-route)"><span class="font-bold text-label-md" style="color:var(--c-agent-route)">Route agent</span><p class="text-body-sm">A bridge closed. Truck T-04 re-routed, new ETA 53 min.</p></li>
-          <li class="border-l-4 pl-3" style="border-color:var(--c-agent-orchestrator)"><span class="font-bold text-label-md" style="color:var(--c-agent-orchestrator)">Orchestrator</span><p class="text-body-sm">Proposal ready. Needs your approval.</p>
-            <div class="flex gap-2 mt-2"><span class="rl-btn rl-btn-primary rl-btn-sm" aria-hidden="true">Approve</span><span class="rl-btn rl-btn-danger rl-btn-sm" aria-hidden="true">Reject</span></div></li>
-        </ul>
+      <!-- animated network + agent ticker -->
+      <div class="rl-card overflow-hidden relative" aria-label="Animated preview of a delivery">
+        <div class="relative bg-primary-container" style="height:300px">
+          <div class="rl-blob" style="width:200px;height:200px;background:var(--c-risk-high);left:55%;top:40%"></div>
+          <svg viewBox="0 0 400 300" class="absolute inset-0 w-full h-full" role="img" aria-label="A truck driving around a flooded road to a shelter">
+            <g stroke="#6f7683" stroke-width="3" fill="none" stroke-linecap="round">
+              <path d="M50 230 L140 160 L230 190 L330 90"/><path d="M140 160 L150 70 L260 60 L330 90"/><path d="M230 190 L340 230"/><path d="M50 230 L120 260 L230 190"/>
+            </g>
+            <circle cx="260" cy="125" r="46" fill="#c62828" opacity=".28"><animate attributeName="opacity" values=".18;.4;.18" dur="2.4s" repeatCount="indefinite"/><animate attributeName="r" values="42;50;42" dur="2.4s" repeatCount="indefinite"/></circle>
+            <path d="M230 190 L330 90" stroke="#c62828" stroke-width="5" stroke-dasharray="6 6" fill="none"/>
+            <path id="rt" d="M50 230 L140 160 L150 70 L260 60 L330 90" stroke="#6b3fa0" stroke-width="5" stroke-dasharray="12 10" fill="none" stroke-linecap="round" class="rl-flow"/>
+            <g><rect x="34" y="214" width="32" height="32" rx="16" fill="#0b5cad"/><text x="50" y="235" text-anchor="middle" font-size="16" fill="#fff">⌂</text></g>
+            <g><circle cx="330" cy="90" r="18" fill="#e65f00"/><text x="330" y="96" text-anchor="middle" font-size="16" fill="#fff">⛺</text><circle cx="330" cy="90" r="18" fill="none" stroke="#2e7d32" stroke-width="3"><animate attributeName="r" values="18;34" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0" dur="1.8s" repeatCount="indefinite"/></circle></g>
+            <g><circle r="13" fill="#6b3fa0" stroke="#fff" stroke-width="3"><animateMotion dur="7s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="linear"><mpath href="#rt"/></animateMotion></circle></g>
+          </svg>
+          <span class="rl-chip chip-pending absolute left-3 top-3">Road blocked: re-routing</span>
+        </div>
+        <div class="p-4 relative" style="height:120px" aria-live="off">
+          <div class="flex items-center justify-between mb-2"><h2 class="text-title-md">What the agents say</h2><span class="rl-chip chip-in_transit">Example</span></div>
+          <p class="absolute left-4 right-4 top-12 text-body-sm" style="animation:rl-type 12s infinite;opacity:0"><b style="color:var(--c-agent-hazard)">Hazard:</b> Heavy rain over the Musi basin. Risk is CRITICAL, 3 roads unsafe.</p>
+          <p class="absolute left-4 right-4 top-12 text-body-sm" style="animation:rl-type 12s infinite 3s;opacity:0"><b style="color:var(--c-agent-inventory)">Inventory:</b> LB Nagar is nearer but out of medicine, so I'm using Secunderabad.</p>
+          <p class="absolute left-4 right-4 top-12 text-body-sm" style="animation:rl-type 12s infinite 6s;opacity:0"><b style="color:var(--c-agent-route)">Route:</b> Bridge closed. Truck T-04 re-routed, new ETA 53 min.</p>
+          <p class="absolute left-4 right-4 top-12 text-body-sm" style="animation:rl-type 12s infinite 9s;opacity:0"><b style="color:var(--c-agent-orchestrator)">Orchestrator:</b> Proposal ready. Needs your approval.</p>
+        </div>
+      </div>
+    </div></section>
+
+    <section class="max-w-container mx-auto px-gutter md:px-margin pb-4 reveal" aria-label="At a glance">
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
+        <div class="rl-card p-4"><div class="font-heading text-headline-lg text-primary" data-n="3">0</div><div class="text-label-md text-on-surface-variant">Depots</div></div>
+        <div class="rl-card p-4"><div class="font-heading text-headline-lg text-primary" data-n="5">0</div><div class="text-label-md text-on-surface-variant">Shelters</div></div>
+        <div class="rl-card p-4"><div class="font-heading text-headline-lg text-primary" data-n="6">0</div><div class="text-label-md text-on-surface-variant">Trucks</div></div>
+        <div class="rl-card p-4"><div class="font-heading text-headline-lg text-primary" data-n="36">0</div><div class="text-label-md text-on-surface-variant">Roads watched</div></div>
       </div>
     </section>
-
     <!-- agents -->
-    <section class="max-w-container mx-auto px-gutter md:px-margin py-10" aria-labelledby="ag-h">
+    <section class="max-w-container mx-auto px-gutter md:px-margin py-10 reveal" aria-labelledby="ag-h">
       <h2 id="ag-h" class="text-headline-lg">Five agents, one plan</h2>
       <p class="text-body-md text-on-surface-variant mt-1 max-w-2xl">Each agent does one job and explains itself in plain language.</p>
       <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-4 mt-6">
-        <article class="rl-card p-4"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-hazard);font-size:30px">thunderstorm</span><h3 class="text-title-md mt-2">Hazard</h3><p class="text-body-sm text-on-surface-variant mt-1">Reads rainfall, rates flood risk and marks unsafe roads.</p></article>
-        <article class="rl-card p-4"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-inventory);font-size:30px">inventory_2</span><h3 class="text-title-md mt-2">Inventory</h3><p class="text-body-sm text-on-surface-variant mt-1">Finds shortages and the nearest warehouse with enough stock.</p></article>
-        <article class="rl-card p-4"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-fleet);font-size:30px">local_shipping</span><h3 class="text-title-md mt-2">Fleet</h3><p class="text-body-sm text-on-surface-variant mt-1">Chooses a truck by capacity and fuel, and says when none fits.</p></article>
-        <article class="rl-card p-4"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-route);font-size:30px">alt_route</span><h3 class="text-title-md mt-2">Route</h3><p class="text-body-sm text-on-surface-variant mt-1">Plans safe routes and re-plans when a road is blocked.</p></article>
-        <article class="rl-card p-4"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-orchestrator);font-size:30px">hub</span><h3 class="text-title-md mt-2">Orchestrator</h3><p class="text-body-sm text-on-surface-variant mt-1">Builds one proposal per shelter and dispatches after approval.</p></article>
+        <article class="rl-card p-4 rl-hover"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-hazard);font-size:30px">thunderstorm</span><h3 class="text-title-md mt-2">Hazard</h3><p class="text-body-sm text-on-surface-variant mt-1">Reads rainfall, rates flood risk and marks unsafe roads.</p></article>
+        <article class="rl-card p-4 rl-hover"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-inventory);font-size:30px">inventory_2</span><h3 class="text-title-md mt-2">Inventory</h3><p class="text-body-sm text-on-surface-variant mt-1">Finds shortages and the nearest warehouse with enough stock.</p></article>
+        <article class="rl-card p-4 rl-hover"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-fleet);font-size:30px">local_shipping</span><h3 class="text-title-md mt-2">Fleet</h3><p class="text-body-sm text-on-surface-variant mt-1">Chooses a truck by capacity and fuel, and says when none fits.</p></article>
+        <article class="rl-card p-4 rl-hover"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-route);font-size:30px">alt_route</span><h3 class="text-title-md mt-2">Route</h3><p class="text-body-sm text-on-surface-variant mt-1">Plans safe routes and re-plans when a road is blocked.</p></article>
+        <article class="rl-card p-4 rl-hover"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-orchestrator);font-size:30px">hub</span><h3 class="text-title-md mt-2">Orchestrator</h3><p class="text-body-sm text-on-surface-variant mt-1">Builds one proposal per shelter and dispatches after approval.</p></article>
       </div>
     </section>
 
     <!-- features -->
-    <section class="bg-surface border-y border-outline-variant">
+    <section class="bg-surface border-y border-outline-variant reveal">
       <div class="max-w-container mx-auto px-gutter md:px-margin py-12 grid md:grid-cols-3 gap-6">
         <div><span class="material-symbols-outlined text-primary" style="font-size:30px">map</span><h3 class="text-title-md mt-2">A live map</h3><p class="text-body-sm text-on-surface-variant mt-1">Flood zones, roads, depots, shelter stock and trucks moving in real time.</p></div>
         <div><span class="material-symbols-outlined text-primary" style="font-size:30px">alt_route</span><h3 class="text-title-md mt-2">Re-routes by itself</h3><p class="text-body-sm text-on-surface-variant mt-1">Block a road mid-delivery and watch the new route, the new ETA and the reason.</p></div>
@@ -58,7 +80,7 @@
       </div>
     </section>
 
-    <section class="max-w-container mx-auto px-gutter md:px-margin py-12">
+    <section class="max-w-container mx-auto px-gutter md:px-margin py-12 reveal">
       <div class="rounded-xl bg-primary text-on-primary p-8 md:p-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div><h2 class="text-headline-md">See it in under two minutes</h2><p class="text-body-md opacity-90 mt-1">Trigger a flood, review the proposals, approve, then block a road.</p></div>
         <a href="/dashboard" class="rl-btn bg-surface text-primary shrink-0" title="Open the live dashboard">Start the demo<span class="material-symbols-outlined">arrow_forward</span></a>
@@ -70,6 +92,8 @@
   <script src="/static/layout.js"></script>
   <script src="/static/app.js"></script>
   <script>
+    const cnt = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { RL.countUp(e.target, +e.target.dataset.n, 900); cnt.unobserve(e.target); } }));
+    document.querySelectorAll('[data-n]').forEach((el) => cnt.observe(el));
     // Quiet live status line: silently omitted if the server is unreachable
     RL.api('/state').then((r) => {
       if (!r.ok) return;

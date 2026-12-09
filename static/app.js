@@ -222,7 +222,7 @@
       const re = o.route.rerouted;
       const color = re ? col('tertiary') : col('primary');
       L.polyline(o.route.points, { color: '#fff', weight: 9, opacity: 0.85 }).addTo(group);
-      L.polyline(o.route.points, { color, weight: 5, opacity: 0.95, dashArray: o.status === 'in_transit' ? null : '10 8' })
+      L.polyline(o.route.points, { color, weight: 5, opacity: 0.95, dashArray: o.status === 'in_transit' ? null : '10 8', className: o.status === 'in_transit' && !o.stuck ? 'rl-flow' : '' })
         .bindTooltip(`${o.vehicle_name || 'Planned route'} to ${o.shelter_name}${re ? ' (re-routed)' : ''}`, { sticky: true }).addTo(group);
     });
   }
@@ -246,7 +246,7 @@
       const m = this.map; if (!m) return;
       const node = Object.fromEntries(s.nodes.map((n) => [n.id, n]));
       s.zones.forEach((z) => {
-        const style = { color: RISKC[z.risk], weight: 2, fillColor: RISKC[z.risk], fillOpacity: z.risk === 'low' ? 0.1 : 0.28, pane: 'zones' };
+        const style = { color: RISKC[z.risk], weight: 2, fillColor: RISKC[z.risk], fillOpacity: z.risk === 'low' ? 0.1 : 0.28, pane: 'zones', className: z.risk === 'critical' || z.risk === 'high' ? 'rl-zone-hot' : '' };
         const tip = `<b>${RL.esc(z.name)}</b><br>${RL.RISK[z.risk]} risk, ${z.rain.toFixed(0)} mm/h rain`;
         if (!this.zones[z.id]) { this.zones[z.id] = L.polygon(z.polygon, style).bindTooltip(tip, { sticky: true }).addTo(m); }
         else { this.zones[z.id].setStyle(style).setTooltipContent(tip); }
@@ -336,6 +336,26 @@
       this.trucks.set(s.trucks.filter((t) => t.order_id === o.id));
     }
     truck(s, id) { this.trucks.set(s.trucks.filter((t) => t.order_id === id)); }
+  };
+
+  // ---- motion helpers
+  RL.countUp = (el, to, ms = 700, suffix = '') => {
+    if (!el) return;
+    const from = Number(el.dataset.v || 0); el.dataset.v = to;
+    if (from === to) { el.textContent = RL.fmt.num(to) + suffix; return; }
+    const t0 = performance.now();
+    const step = (t) => { const f = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - f, 3); el.textContent = RL.fmt.num(Math.round(from + (to - from) * e)) + suffix; if (f < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  };
+  RL.confetti = (n = 36) => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cols = [col('primary'), col('secondary'), col('tertiary'), col('risk-medium'), col('risk-high')];
+    for (let i = 0; i < n; i++) {
+      const d = document.createElement('i'); d.className = 'rl-confetti';
+      d.style.left = (30 + Math.random() * 40) + 'vw'; d.style.top = '30vh'; d.style.background = cols[i % cols.length];
+      d.style.setProperty('--dx', (Math.random() * 500 - 250) + 'px'); d.style.setProperty('--dy', (Math.random() * 420 - 80) + 'px');
+      document.body.appendChild(d); setTimeout(() => d.remove(), 1700);
+    }
   };
 
   // ---- small shared UI helpers -----------------------------------------------------------------

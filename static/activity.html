@@ -70,7 +70,7 @@
       else { $('empty-t').textContent = 'No decisions yet.'; $('empty-s').innerHTML = 'Click <b>Trigger flood</b> on the dashboard and the agents will start explaining themselves here.'; }
     }
     RL.on('state', (s) => { if (epoch !== s.epoch) { epoch = s.epoch; list(); } });
-    RL.on('message', (e) => { if (match(e)) { $('timeline').insertAdjacentHTML('afterbegin', item(e)); $('empty').classList.add('hidden'); } chips(); $('count').textContent = $('timeline').children.length + ' of ' + RL.events.length + ' decisions shown'; });
+    RL.on('message', (e) => { if (match(e)) { $('timeline').insertAdjacentHTML('afterbegin', item(e)); $('timeline').firstElementChild.classList.add('rl-new'); $('empty').classList.add('hidden'); } chips(); $('count').textContent = $('timeline').children.length + ' of ' + RL.events.length + ' decisions shown'; });
     $('chips').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) { agent = b.dataset.a; list(); } });
     $('q').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); list(); });
     RL.start();

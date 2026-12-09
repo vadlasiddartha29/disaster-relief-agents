@@ -86,6 +86,30 @@
   @keyframes rl-bob{50%{transform:translateY(-2px)}}
   .leaflet-container{font-family:Mulish,system-ui,sans-serif}
   .leaflet-container a{color:inherit}
+  /* motion */
+  @keyframes rl-fade-up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  @keyframes rl-march{to{stroke-dashoffset:-20}}
+  @keyframes rl-zone{0%,100%{fill-opacity:.22}50%{fill-opacity:.42}}
+  @keyframes rl-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+  @keyframes rl-ring{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.2);opacity:0}}
+  @keyframes rl-pop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+  @keyframes rl-confetti{0%{transform:translate(0,0) rotate(0);opacity:1}100%{transform:translate(var(--dx),var(--dy)) rotate(540deg);opacity:0}}
+  @keyframes rl-type{0%,8%{opacity:0;transform:translateY(8px)}14%,30%{opacity:1;transform:none}36%,100%{opacity:0;transform:translateY(-8px)}}
+  main{animation:rl-fade-up .45s ease both}
+  .reveal{opacity:0;transform:translateY(18px);transition:opacity .6s ease,transform .6s ease}
+  .reveal.in{opacity:1;transform:none}
+  .rl-hover{transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
+  .rl-hover:hover{transform:translateY(-4px);box-shadow:0 10px 28px rgba(23,28,34,.14);border-color:var(--c-primary)}
+  .rl-btn:active:not(:disabled){transform:scale(.97)}
+  .rl-flow{stroke-dasharray:12 10;animation:rl-march .7s linear infinite}
+  .leaflet-container path.rl-zone-hot{animation:rl-zone 2.2s ease-in-out infinite}
+  .rl-ring{position:absolute;inset:0;border-radius:9999px;border:3px solid var(--c-risk-low);animation:rl-ring 1.4s ease-out 3}
+  .rl-tile{animation:rl-pop .4s ease both}
+  .rl-new{animation:rl-fade-up .4s ease both}
+  .rl-confetti{position:fixed;width:9px;height:14px;z-index:4000;pointer-events:none;border-radius:2px;animation:rl-confetti 1.6s ease-out forwards}
+  .rl-blob{position:absolute;border-radius:9999px;filter:blur(60px);opacity:.45;animation:rl-float 8s ease-in-out infinite;pointer-events:none}
+  .rl-progress{transition:width 1s linear}
+  #banner{transition:background-color .5s ease,border-color .5s ease}
   @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
   `;
   const st = document.createElement('style');
@@ -140,6 +164,13 @@
         <p class="text-body-sm text-on-surface-variant">Demo data for Hyderabad, India. Map tiles by OpenStreetMap contributors. Weather by Open-Meteo, with a simulated fallback.</p></div>
     </div>
   </footer>`;
+
+  // scroll reveal
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: 0.12 });
+    window.addEventListener('DOMContentLoaded', () => document.querySelectorAll('.reveal').forEach((el) => io.observe(el)));
+    setTimeout(() => document.querySelectorAll('.reveal:not(.in)').forEach((el) => io.observe(el)), 100);
+  } else document.querySelectorAll('.reveal').forEach((el) => el.classList.add('in'));
 
   const put = (id, html) => { const el = document.getElementById(id); if (el) el.outerHTML = html; };
   put('rl-header', header);

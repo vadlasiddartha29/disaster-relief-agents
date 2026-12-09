@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How it works · ReliefLink</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/static/tailwind-config.js"></script>
+</head>
+<body class="bg-background text-on-surface font-body">
+  <div id="rl-header"></div>
+  <main id="main" class="max-w-container mx-auto px-gutter md:px-margin py-8 pb-24 md:pb-8">
+    <p class="font-mono text-label-sm uppercase text-outline">How it works</p>
+    <h1 class="text-headline-lg md:text-display-lg max-w-3xl mt-1">Five agents plan. A person decides.</h1>
+    <p class="text-body-lg text-on-surface-variant max-w-2xl mt-3">When heavy rain hits, ReliefLink's agents each do one job, talk to each other in plain language, and hand you a ready-to-approve delivery plan for every shelter.</p>
+
+    <!-- flow diagram -->
+    <section class="mt-10 reveal" aria-labelledby="flow-h">
+      <h2 id="flow-h" class="text-headline-md mb-4">The agent flow</h2>
+      <div class="rl-card p-4 md:p-6">
+        <ol class="grid gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr] items-stretch">
+          <li class="rounded-lg border-2 p-4" style="border-color:var(--c-agent-hazard)">
+            <span class="inline-flex items-center gap-2 font-bold" style="color:var(--c-agent-hazard)"><span class="material-symbols-outlined icon-fill">thunderstorm</span>1. Hazard agent</span>
+            <p class="text-body-sm text-on-surface-variant mt-1">Reads rainfall, rates each flood zone Low to Critical and marks flooded roads as unsafe.</p></li>
+          <li class="hidden md:flex items-center text-outline" aria-hidden="true"><span class="material-symbols-outlined">arrow_forward</span></li>
+          <li class="rounded-lg border-2 p-4" style="border-color:var(--c-agent-inventory)">
+            <span class="inline-flex items-center gap-2 font-bold" style="color:var(--c-agent-inventory)"><span class="material-symbols-outlined icon-fill">inventory_2</span>2. Inventory agent</span>
+            <p class="text-body-sm text-on-surface-variant mt-1">Works out what each shelter is short of and finds the nearest warehouse with enough stock.</p></li>
+          <li class="hidden md:flex items-center text-outline" aria-hidden="true"><span class="material-symbols-outlined">arrow_forward</span></li>
+          <li class="rounded-lg border-2 p-4" style="border-color:var(--c-agent-fleet)">
+            <span class="inline-flex items-center gap-2 font-bold" style="color:var(--c-agent-fleet)"><span class="material-symbols-outlined icon-fill">local_shipping</span>3. Fleet agent</span>
+            <p class="text-body-sm text-on-surface-variant mt-1">Picks the smallest truck that fits the load and has fuel for the round trip, or explains why none can.</p></li>
+        </ol>
+        <div class="flex justify-center text-outline my-2" aria-hidden="true"><span class="material-symbols-outlined">arrow_downward</span></div>
+        <ol class="grid gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr] items-stretch">
+          <li class="rounded-lg border-2 p-4" style="border-color:var(--c-agent-route)">
+            <span class="inline-flex items-center gap-2 font-bold" style="color:var(--c-agent-route)"><span class="material-symbols-outlined icon-fill">alt_route</span>4. Route agent</span>
+            <p class="text-body-sm text-on-surface-variant mt-1">Finds the fastest path on the road map, skipping blocked or flooded roads, and re-plans when things change.</p></li>
+          <li class="hidden md:flex items-center text-outline" aria-hidden="true"><span class="material-symbols-outlined">arrow_forward</span></li>
+          <li class="rounded-lg border-2 p-4" style="border-color:var(--c-agent-orchestrator)">
+            <span class="inline-flex items-center gap-2 font-bold" style="color:var(--c-agent-orchestrator)"><span class="material-symbols-outlined icon-fill">hub</span>5. Orchestrator</span>
+            <p class="text-body-sm text-on-surface-variant mt-1">Combines everything into one proposal per shelter: water, food and medicine in a single trip.</p></li>
+          <li class="hidden md:flex items-center text-outline" aria-hidden="true"><span class="material-symbols-outlined">arrow_forward</span></li>
+          <li class="rounded-lg border-2 p-4 bg-secondary-container" style="border-color:var(--c-agent-human)">
+            <span class="inline-flex items-center gap-2 font-bold text-on-secondary-container"><span class="material-symbols-outlined icon-fill">person</span>6. You</span>
+            <p class="text-body-sm text-on-secondary-container mt-1">Approve or reject each proposal. Approved trucks leave right away.</p></li>
+        </ol>
+        <p class="text-body-sm text-on-surface-variant mt-4"><span class="material-symbols-outlined text-tertiary" style="font-size:18px">sync_alt</span> Every message goes through a shared event bus, so the <a href="/activity" class="text-primary font-bold hover:underline">Activity log</a> shows who said what, and why.</p>
+      </div>
+    </section>
+
+    <!-- story -->
+    <section class="mt-10 reveal" aria-labelledby="story-h">
+      <h2 id="story-h" class="text-headline-md mb-4">A short example</h2>
+      <ol class="space-y-3 max-w-3xl">
+        <li class="rl-card p-4 flex gap-4 rl-hover"><span class="w-9 h-9 shrink-0 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold">1</span><p><b>3:10 pm.</b> Rain over the Musi River Basin reaches 62 mm/h. The Hazard agent rates it <b>Critical</b> and flags the Tank Bund and Nampally–Koti roads as flooded.</p></li>
+        <li class="rl-card p-4 flex gap-4 rl-hover"><span class="w-9 h-9 shrink-0 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold">2</span><p>The Inventory agent sees Chaderghat Community Hall is short of 1,100 L of water. The closest warehouse, LB Nagar, is out of medicine, so it picks Secunderabad instead and says why.</p></li>
+        <li class="rl-card p-4 flex gap-4 rl-hover"><span class="w-9 h-9 shrink-0 rounded-full bg-primary text-on-primary flex items-center justify-center font-bold">3</span><p>The Fleet agent chooses a medium truck, the Route agent plans a 38-minute drive around the flooded roads, and the Orchestrator shows <b>one proposal</b> that needs your approval.</p></li>
+        <li class="rl-card p-4 flex gap-4 rl-hover"><span class="w-9 h-9 shrink-0 rounded-full bg-secondary text-on-primary flex items-center justify-center font-bold">4</span><p>You approve. The truck sets off. Halfway, a bridge is reported blocked. The Route agent re-plans from the truck's position, the new route turns purple on the map, the ETA updates, and the log explains why.</p></li>
+      </ol>
+    </section>
+
+    <!-- human in control -->
+    <section class="mt-10 rounded-xl p-6 md:p-8 bg-secondary-container text-on-secondary-container flex flex-col md:flex-row gap-4 items-start" aria-labelledby="human-h">
+      <span class="material-symbols-outlined icon-fill" style="font-size:44px">verified_user</span>
+      <div><h2 id="human-h" class="text-headline-md">Human in control</h2>
+        <p class="text-body-md mt-1 max-w-3xl">The agents only <b>propose</b>. No truck leaves a depot until a person approves it, and you can reject any plan. Every recommendation comes with its reasoning, so you can see what was considered and overrule it. If something goes wrong, the app explains in plain language and never guesses silently.</p>
+        <a href="/dashboard" class="rl-btn rl-btn-primary mt-4">Try it on the dashboard</a></div>
+    </section>
+
+    <section class="mt-10 grid md:grid-cols-2 gap-4">
+      <div class="rl-card p-5"><h2 class="text-title-md flex items-center gap-2"><span class="material-symbols-outlined text-primary">cloud</span>Weather</h2><p class="text-body-sm text-on-surface-variant mt-2">Rainfall comes from the free Open-Meteo service. If it can't be reached, ReliefLink switches to simulated weather and shows a “Simulated weather” badge, so the demo always works.</p></div>
+      <div class="rl-card p-5"><h2 class="text-title-md flex items-center gap-2"><span class="material-symbols-outlined text-primary">smart_toy</span>AI or rules</h2><p class="text-body-sm text-on-surface-variant mt-2">With an Anthropic API key the Orchestrator lets Claude choose depots and trucks using tool calls. Without a key, the same decisions come from built-in rules.</p></div>
+    </section>
+  </main>
+  <div id="rl-footer"></div>
+  <div id="rl-mobile-nav"></div>
+  <script src="/static/config.js"></script>
+  <script src="/static/layout.js"></script>
+  <script src="/static/app.js"></script>
+  <script>RL.start();</script>
+</body>
+</html>

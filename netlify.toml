@@ -1,0 +1,40 @@
+[build]
+  command = "echo \"window.RL_API_BASE='${RELIEFLINK_API:-}';\" > static/config.js"
+  publish = "static"
+
+[[redirects]]
+  from = "/static/*"
+  to = "/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/dashboard"
+  to = "/dashboard.html"
+  status = 200
+
+[[redirects]]
+  from = "/proposals"
+  to = "/proposals.html"
+  status = 200
+
+[[redirects]]
+  from = "/activity"
+  to = "/activity.html"
+  status = 200
+
+[[redirects]]
+  from = "/how-it-works"
+  to = "/how-it-works.html"
+  status = 200
+
+[[redirects]]
+  from = "/settings"
+  to = "/settings.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"

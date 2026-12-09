@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard · ReliefLink</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/static/tailwind-config.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body class="bg-background text-on-surface font-body">
+  <div id="rl-header"></div>
+
+  <main id="main" class="lg:h-[calc(100vh-4rem)]">
+    <div data-view="loading" class="p-6 space-y-4" aria-busy="true"><div class="skeleton h-16"></div><div class="skeleton h-[60vh]"></div></div>
+    <div data-view="error" class="hidden rl-card p-8 text-center max-w-xl mx-auto mt-10" role="alert">
+      <span class="material-symbols-outlined text-error" style="font-size:40px">cloud_off</span>
+      <h1 class="text-headline-md mt-2">We can't reach the relief network</h1>
+      <p data-error-text class="text-on-surface-variant mt-1"></p>
+      <button data-retry class="rl-btn rl-btn-primary mt-4">Try again</button>
+    </div>
+
+    <div data-view="ready" class="hidden flex flex-col lg:flex-row lg:h-full">
+      <h1 class="sr-only">Live relief dashboard</h1>
+
+      <!-- MAP -->
+      <section class="relative flex-1 min-w-0" aria-label="Relief network map">
+        <div id="map" class="h-[52vh] min-h-[340px] lg:h-full w-full bg-surface-container"></div>
+        <!-- floating status -->
+        <div id="banner" class="absolute z-[500] top-3 left-3 right-3 lg:right-auto lg:max-w-[440px] rounded-xl border backdrop-blur shadow-raised px-4 py-3 flex items-start gap-3" aria-live="polite">
+          <span id="banner-icon" class="material-symbols-outlined icon-fill mt-0.5" style="font-size:26px">radar</span>
+          <div class="min-w-0">
+            <p class="font-mono text-label-sm uppercase text-on-surface-variant leading-none">Status</p>
+            <p id="banner-text" class="font-heading text-title-md font-bold leading-snug">Waiting for flood alert</p>
+            <div id="banner-badges" class="flex flex-wrap gap-1.5 mt-1.5"></div>
+          </div>
+        </div>
+        <details id="legend" class="absolute left-3 bottom-3 z-[500] bg-surface/95 backdrop-blur border border-outline-variant rounded-xl shadow-raised max-w-[220px] max-h-[calc(100%-24px)] overflow-y-auto">
+              <summary class="cursor-pointer select-none px-3 py-2 text-label-md font-bold flex items-center gap-1" title="Show or hide the map key"><span class="material-symbols-outlined" style="font-size:18px">layers</span>Map key</summary>
+              <ul class="px-3 pb-3 space-y-1.5 text-label-sm text-on-surface-variant">
+                <li title="Shaded areas show flood risk from rainfall" class="font-bold text-on-surface">Flood zones</li>
+                <li class="flex items-center gap-2" title="Under 8 mm/h of rain"><i class="w-3.5 h-3.5 rounded-sm" style="background:var(--c-risk-low)"></i>Low risk</li>
+                <li class="flex items-center gap-2" title="8 to 20 mm/h"><i class="w-3.5 h-3.5 rounded-sm" style="background:var(--c-risk-medium)"></i>Medium risk</li>
+                <li class="flex items-center gap-2" title="20 to 45 mm/h"><i class="w-3.5 h-3.5 rounded-sm" style="background:var(--c-risk-high)"></i>High risk</li>
+                <li class="flex items-center gap-2" title="Over 45 mm/h"><i class="w-3.5 h-3.5 rounded-sm" style="background:var(--c-risk-critical)"></i>Critical risk</li>
+                <li class="font-bold text-on-surface pt-1">Roads</li>
+                <li class="flex items-center gap-2" title="Open road"><i class="w-5 h-0.5 bg-[#4b5563]"></i>Open</li>
+                <li class="flex items-center gap-2" title="Flooded by rain, agents avoid it"><i class="w-5 border-t-2 border-dashed" style="border-color:var(--c-risk-high)"></i>Flooded</li>
+                <li class="flex items-center gap-2" title="Blocked by you"><i class="w-5 h-1 rounded" style="background:var(--c-risk-critical)"></i>Blocked</li>
+                <li class="flex items-center gap-2" title="Planned or current delivery route"><i class="w-5 h-1 rounded" style="background:var(--c-primary)"></i>Delivery route</li>
+                <li class="flex items-center gap-2" title="New route after a road change"><i class="w-5 h-1 rounded" style="background:var(--c-tertiary)"></i>Re-routed</li>
+                <li class="text-label-sm italic">Routes follow real roads (OpenStreetMap)</li>
+                <li class="font-bold text-on-surface pt-1">Places</li>
+                <li class="flex items-center gap-2" title="Warehouse with relief stock"><span class="material-symbols-outlined icon-fill text-primary" style="font-size:18px">warehouse</span>Depot</li>
+                <li class="flex items-center gap-2" title="Shelter. The three bars show water, food and medicine stock"><span class="material-symbols-outlined icon-fill" style="font-size:18px;color:var(--c-risk-high)">night_shelter</span>Shelter + stock bars</li>
+                <li class="flex items-center gap-2" title="Delivery truck on the move"><span class="material-symbols-outlined icon-fill text-primary" style="font-size:18px">local_shipping</span>Truck</li>
+              </ul>
+            </details>
+      </section>
+
+      <!-- SIDE PANEL -->
+      <aside class="lg:w-[420px] shrink-0 bg-surface border-b lg:border-b-0 lg:border-l border-outline-variant flex flex-col lg:h-full min-h-0">
+        <div class="p-4 space-y-4 border-b border-outline-variant">
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-flood" class="rl-btn rl-btn-primary col-span-2" title="Simulate a heavy flood. The agents will plan relief deliveries."><span class="material-symbols-outlined">thunderstorm</span>Trigger flood</button>
+            <button id="btn-auto" class="rl-btn rl-btn-secondary col-span-2" title="Run the whole demo by itself: flood, approve, block a road"><span class="material-symbols-outlined">smart_display</span>Run auto demo</button>
+            <button id="btn-block" class="rl-btn rl-btn-danger" title="Close a road ahead of a moving truck to watch the Route agent re-plan"><span class="material-symbols-outlined">block</span>Block a road</button>
+            <button id="btn-reset" class="rl-btn rl-btn-secondary" title="Clear everything and start the demo again"><span class="material-symbols-outlined">restart_alt</span>Reset demo</button>
+          </div>
+          <nav aria-label="Demo steps"><ol id="steps" class="grid grid-cols-4 gap-1"></ol></nav>
+          <section aria-label="Key numbers" class="grid grid-cols-4 gap-2 text-center">
+            <div class="rounded-lg bg-surface-container py-2" title="Shelters in medium, high or critical flood risk"><div id="k-risk" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant mt-1">At risk</div></div>
+            <div class="rounded-lg bg-surface-container py-2" title="Delivery plans waiting for your approval"><div id="k-pend" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant mt-1">To approve</div></div>
+            <div class="rounded-lg bg-surface-container py-2" title="Trucks currently driving"><div id="k-move" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant mt-1">Moving</div></div>
+            <div class="rounded-lg bg-surface-container py-2" title="People in shelters that have received their delivery"><div id="k-people" class="font-heading text-headline-md leading-none">0</div><div class="text-label-sm text-on-surface-variant mt-1">Helped</div></div>
+          </section>
+        </div>
+
+        <div role="tablist" aria-label="Panels" class="grid grid-cols-4 border-b border-outline-variant">
+          <button role="tab" id="tab-p" aria-selected="true" aria-controls="panel-p" class="tab" title="Delivery plans waiting for you">Proposals <span id="p-count" class="rl-chip chip-pending">0</span></button>
+          <button role="tab" id="tab-l" aria-selected="false" aria-controls="panel-l" class="tab" title="What the agents are deciding right now">Decisions</button>
+          <button role="tab" id="tab-w" aria-selected="false" aria-controls="panel-w" class="tab" title="Rainfall and flood risk by zone">Weather</button>
+          <button role="tab" id="tab-f" aria-selected="false" aria-controls="panel-f" class="tab" title="Trucks, fuel and capacity">Trucks</button>
+        </div>
+        <div class="flex-1 min-h-0 overflow-y-auto">
+          <div id="panel-p" role="tabpanel" aria-labelledby="tab-p" class="p-3">
+            <div id="p-toolbar" class="hidden flex items-center justify-between gap-2 mb-3">
+              <button id="btn-all" class="rl-btn rl-btn-primary rl-btn-sm" title="Approve every proposal that needs approval"><span class="material-symbols-outlined">done_all</span>Approve all</button>
+              <a href="/proposals" class="text-body-sm font-bold text-primary hover:underline">Full details</a>
+            </div>
+            <div id="p-list" class="space-y-3"></div>
+          </div>
+          <div id="panel-l" role="tabpanel" aria-labelledby="tab-l" class="p-3 hidden">
+            <ul id="l-list" class="space-y-3"></ul>
+            <a href="/activity" class="block text-center text-body-sm font-bold text-primary hover:underline mt-3">Open full activity log</a>
+          </div>
+          <div id="panel-w" role="tabpanel" aria-labelledby="tab-w" class="p-4 hidden">
+            <div class="flex items-center justify-between gap-2 mb-3"><h2 class="text-title-md">Weather by zone</h2><span id="wx-badge"></span></div>
+            <ul id="weather" class="space-y-3"></ul>
+          </div>
+          <div id="panel-f" role="tabpanel" aria-labelledby="tab-f" class="p-4 hidden">
+            <h2 class="text-title-md mb-3">Trucks</h2>
+            <ul id="fleet" class="space-y-3"></ul>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <div id="rl-footer"></div>
+  <div id="rl-mobile-nav"></div>
+  <script src="/static/config.js"></script>
+  <script src="/static/layout.js"></script>
+  <script src="/static/app.js"></script>
+  <script>
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    RL.bindViews();
+    let map = null, lastEpoch = null;
+
+    // ---------- banner + steps ----------
+    const TONES = {
+      idle: ['var(--c-surface-container)', 'var(--c-outline-variant)', 'radar', 'var(--c-on-surface-variant)'],
+      alert: ['var(--c-risk-high-container)', '#f0b98f', 'warning', 'var(--c-risk-high)'],
+      warning: ['var(--c-risk-medium-container)', '#e8c766', 'alt_route', '#8a6200'],
+      ok: ['var(--c-secondary-container)', '#8fd4bd', 'local_shipping', 'var(--c-secondary)'],
+    };
+    function renderBanner(s) {
+      const b = s.banner, t = TONES[b.tone] || TONES.idle;
+      const el = $('banner');
+      el.style.background = t[0].replace('var(--c-surface-container)','rgba(255,255,255,.92)'); el.style.borderColor = t[1];
+      $('banner-icon').textContent = t[2]; $('banner-icon').style.color = t[3];
+      $('banner-text').textContent = b.text;
+      $('banner-badges').innerHTML = RL.weatherBadge(s.weather) + RL.liveBadge() +
+        `<span class="rl-chip" style="background:var(--c-surface);border-color:var(--c-outline-variant);color:var(--c-on-surface-variant)" title="${s.ai.enabled ? 'Claude helps pick depots and trucks' : 'Agents use built-in rules. No AI key needed'}"><span class="material-symbols-outlined" style="font-size:14px">smart_toy</span>${s.ai.label}</span>`;
+    }
+    function renderSteps(s) {
+      const c = s.counts, moving = c.in_transit + c.delivered;
+      const done = [
+        s.flood_active,
+        s.flood_active && (RL.viewedProposals() || moving > 0 || (c.pending === 0 && s.orders.length > 0)),
+        moving > 0,
+        s.human_blocks > 0,
+      ];
+      const cur = done.indexOf(false);
+      const steps = [
+        ['Trigger flood', 'thunderstorm', 'Press “Trigger flood”'],
+        ['Review proposals', 'fact_check', 'Open a proposal to see why'],
+        ['Approve dispatch', 'task_alt', 'Approve so trucks leave'],
+        ['Block a road', 'block', 'Watch the re-route'],
+      ];
+      $('steps').innerHTML = steps.map((st, i) => {
+        const state = done[i] ? 'done' : i === cur ? 'current' : 'todo';
+        const dot = state === 'done' ? 'bg-secondary text-on-primary' : state === 'current' ? 'bg-primary text-on-primary ring-4 ring-primary-container' : 'bg-surface-container-high text-on-surface-variant';
+        return `<li class="flex flex-col items-center text-center gap-1" ${state === 'current' ? 'aria-current="step"' : ''} title="${st[2]}">
+          <span class="w-8 h-8 rounded-full flex items-center justify-center font-bold text-label-md transition ${dot}">${state === 'done' ? '<span class="material-symbols-outlined" style="font-size:18px">check</span>' : i + 1}</span>
+          <span class="text-label-sm leading-tight ${state === 'current' ? 'font-bold text-primary' : 'text-on-surface-variant'}">${st[0]}</span></li>`;
+      }).join('');
+    }
+
+    // ---------- right panel ----------
+    const itemsHtml = (o) => Object.keys(RL.ITEM).filter((k) => o.items[k]).map((k) => `<span class="inline-flex items-center gap-1" title="${RL.ITEM[k].label}"><span class="material-symbols-outlined" style="font-size:16px">${RL.ITEM[k].icon}</span>${RL.fmt.num(o.items[k])} ${RL.ITEM[k].unit}</span>`).join('');
+    const openIds = new Set();
+    function renderProposals(s) {
+      const orders = s.orders;
+      const pend = orders.filter((o) => o.status === 'pending');
+      $('p-count').textContent = pend.length;
+      $('p-toolbar').classList.toggle('hidden', pend.length < 1);
+      if (!orders.length) {
+        $('p-list').innerHTML = `<div class="text-center py-10 text-on-surface-variant"><span class="material-symbols-outlined" style="font-size:40px">local_shipping</span><p class="font-bold mt-2">No deliveries yet.</p><p class="text-body-sm">Click <b>Trigger flood</b> to start.</p></div>`;
+        return;
+      }
+      $('p-list').innerHTML = orders.map((o) => {
+        const open = openIds.has(o.id);
+        return `<article class="border border-outline-variant rounded-lg p-3 bg-surface rl-hover" data-order="${o.id}">
+          <div class="flex items-start justify-between gap-2"><h3 class="font-heading font-bold text-body-md leading-tight">${RL.esc(o.shelter_name)}</h3>${RL.chip(o)}</div>
+          <p class="flex flex-wrap gap-x-3 gap-y-1 text-body-sm text-on-surface-variant mt-2">${itemsHtml(o)}</p>
+          <p class="text-body-sm text-on-surface-variant mt-1">${o.vehicle_name ? `${RL.esc(o.vehicle_name)} from ${RL.esc(o.depot_name)}` : RL.esc(o.hold_reason || 'Planning')}${o.route ? ` · ${RL.fmt.km(o.distance_km)} · ETA <b data-eta="${o.id}">${RL.fmt.eta(o.eta_min)}</b>` : ''}</p>
+          ${o.status === 'in_transit' ? `<div class="h-1.5 bg-surface-container-high rounded-full mt-2 overflow-hidden"><div data-prog="${o.id}" class="h-full bg-primary rl-progress" style="width:${o.progress_pct}%"></div></div>` : ''}
+          <div class="flex flex-wrap items-center gap-2 mt-3">
+            ${o.status === 'pending' ? `<button class="rl-btn rl-btn-primary rl-btn-sm" data-act="approve" data-id="${o.id}" title="Send this truck now"><span class="material-symbols-outlined">check</span>Approve</button>
+              <button class="rl-btn rl-btn-danger rl-btn-sm" data-act="reject" data-id="${o.id}" title="Cancel this proposal and free the truck and stock"><span class="material-symbols-outlined">close</span>Reject</button>` : ''}
+            ${o.status === 'waiting' ? `<button class="rl-btn rl-btn-danger rl-btn-sm" data-act="reject" data-id="${o.id}">Cancel</button>` : ''}
+            <button class="text-body-sm font-bold text-primary hover:underline ml-auto" data-act="why" data-id="${o.id}" aria-expanded="${open}" title="See the agents' reasoning">${open ? 'Hide reasoning' : 'Why this plan?'}</button>
+          </div>
+          ${open ? `<ul class="mt-3 space-y-2 border-t border-outline-variant pt-3">${o.reasoning.map((r) => `<li class="text-body-sm"><span class="block">${RL.agentBadge(r.agent)}</span>${RL.esc(r.text)}${r.why ? `<span class="block text-on-surface-variant text-label-sm mt-0.5">${RL.esc(r.why)}</span>` : ''}</li>`).join('')}</ul>` : ''}
+        </article>`;
+      }).join('');
+    }
+    const logItem = (e) => {
+      const m = RL.AGENTS[e.agent] || RL.AGENTS.system;
+      return `<li class="border-l-4 pl-3" style="border-color:${m.color}"><div class="flex items-center justify-between gap-2">${RL.agentBadge(e.agent)}<span class="font-mono text-label-sm text-outline">${RL.esc(e.time)}</span></div><p class="text-body-sm mt-0.5">${RL.esc(e.text)}</p></li>`;
+    };
+    function renderLog() {
+      const ev = RL.events.slice(-40).reverse();
+      $('l-list').innerHTML = ev.length ? ev.map(logItem).join('') : '<li class="text-center text-on-surface-variant py-8"><p class="font-bold">No decisions yet.</p><p class="text-body-sm">The agents will explain each step here.</p></li>';
+    }
+
+    // ---------- weather + fleet ----------
+    function renderWeather(s) {
+      $('wx-badge').innerHTML = RL.weatherBadge(s.weather);
+      $('weather').innerHTML = s.zones.map((z) => `<li><div class="flex items-center justify-between gap-2"><span class="text-body-sm font-bold">${RL.esc(z.name)}</span>${RL.riskChip(z.risk)}</div>
+        <div class="flex items-center gap-2 mt-1"><div class="flex-1 h-2 bg-surface-container-high rounded-full overflow-hidden" title="${z.rain.toFixed(1)} mm of rain per hour"><div class="h-full rounded-full transition-all" style="width:${Math.min(100, z.rain / 70 * 100)}%;background:${RL.RISKC[z.risk]}"></div></div><span class="font-mono text-label-sm w-20 text-right">${z.rain.toFixed(1)} mm/h</span></div></li>`).join('');
+    }
+    function renderFleet(s) {
+      const label = { available: ['Ready', 'chip-low'], reserved: ['Assigned', 'chip-pending'], in_transit: ['On the road', 'chip-in_transit'], maintenance: ['Maintenance', 'chip-rejected'] };
+      $('fleet').innerHTML = s.vehicles.map((v) => {
+        const l = label[v.status] || label.available;
+        return `<li class="flex items-center justify-between gap-2 text-body-sm"><span class="min-w-0"><b>${RL.esc(v.name)}</b><span class="block text-label-sm text-on-surface-variant">${v.capacity_kg.toLocaleString('en-IN')} kg · fuel ${Math.round(v.fuel_pct)}%</span></span><span class="rl-chip ${l[1]}">${l[0]}</span></li>`;
+      }).join('');
+    }
+
+    // ---------- main render ----------
+    function render(s) {
+      if (!map) {
+        map = new RL.ReliefMap($('map'), { onRoadAction: async (id, act) => { await RL.act(`/${act === 'block' ? 'block_road' : 'unblock_road'}/${id}`); if (!RL.connected) RL.load(); } });
+      }
+      if (map.map) {
+        if (lastEpoch !== s.epoch) { map.resetLayers(); map.update(s); map.fit(s); lastEpoch = s.epoch; }
+        else map.update(s);
+      }
+      const risk = s.shelters.filter((x) => x.risk !== 'low').length;
+      const people = s.orders.filter((o) => o.status === 'delivered').reduce((a, o) => a + (s.shelters.find((x) => x.id === o.shelter_id) || { people: 0 }).people, 0);
+      RL.countUp($('k-risk'), s.flood_active ? risk : 0); RL.countUp($('k-pend'), s.counts.pending); RL.countUp($('k-move'), s.counts.in_transit); RL.countUp($('k-people'), people);
+      renderBanner(s); renderSteps(s); renderProposals(s); renderWeather(s); renderFleet(s); renderLog();
+      $('btn-flood').disabled = s.planning;
+      $('btn-flood').lastChild.textContent = s.planning ? 'Agents planning…' : 'Trigger flood';
+    }
+    RL.on('state', render);
+    RL.on('viewed', () => RL.state && renderSteps(RL.state));
+    RL.on('conn', () => RL.state && renderBanner(RL.state));
+    RL.on('message', (m) => {
+      renderLog();
+      const first = $('l-list').firstElementChild; if (first) first.classList.add('rl-new');
+      if (/^Delivered!/.test(m.text)) { RL.confetti(); RL.toast('🎉 ' + m.text, 'success'); }
+      if (m.agent === 'route' && /re-routed/i.test(m.text)) RL.toast('Route agent: ' + m.text, 'info');
+    });
+    RL.on('tick', (t) => {
+      renderBanner(RL.state);
+      if (map && map.map) map.trucks.set(t.trucks);
+      t.trucks.forEach((tr) => {
+        const e = document.querySelector(`[data-eta="${tr.order_id}"]`); if (e) e.textContent = RL.fmt.eta(tr.eta_min);
+        const p = document.querySelector(`[data-prog="${tr.order_id}"]`); if (p) p.style.width = tr.progress_pct + '%';
+      });
+    });
+
+    // ---------- actions ----------
+    $('btn-flood').onclick = async () => {
+      const r = await RL.act('/trigger_flood');
+      if (r.ok) { RL.toast(r.data.status === 'busy' ? 'The agents are already planning.' : 'Flood alert sent. The agents are planning…', 'success'); }
+      if (!RL.connected) setTimeout(RL.load, 1500);
+    };
+    $('btn-reset').onclick = async () => {
+      const busy = RL.state && RL.state.orders.length;
+      if (busy && !confirm('Reset the demo? All proposals and deliveries will be cleared.')) return;
+      const r = await RL.act('/reset', 'Demo reset');
+      if (r.ok && !RL.connected) RL.load();
+    };
+    $('btn-block').onclick = async () => {
+      const s = RL.state;
+      const live = s.orders.find((o) => o.status === 'in_transit' && o.route && !o.stuck) || s.orders.find((o) => o.status === 'pending' && o.route);
+      if (!live) { RL.toast('No trucks are moving yet. Approve a delivery first, or click any road on the map to block it.', 'info'); return; }
+      const ahead = (live.status === 'in_transit' ? live.route.road_ids_ahead : live.route.road_ids).filter((id) => { const r = s.roads.find((x) => x.id === id); return r && !r.blocked; });
+      if (!ahead.length) { RL.toast('That truck has no open road left to block.', 'info'); return; }
+      const id = ahead[Math.min(ahead.length - 1, Math.max(1, Math.floor(ahead.length / 2)))];
+      const r = await RL.act('/block_road/' + id);
+      if (r.ok) RL.toast(r.message + ' Watch the Route agent re-plan.', 'success');
+      if (!RL.connected) RL.load();
+    };
+    $('btn-all').onclick = async () => {
+      const pend = RL.state.orders.filter((o) => o.status === 'pending');
+      RL.markViewed();
+      for (const o of pend) await RL.act(`/orders/${o.id}/approve`);
+      RL.toast(`${pend.length} deliveries dispatched`, 'success');
+      if (!RL.connected) RL.load();
+    };
+    $('p-list').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      const id = b.dataset.id, act = b.dataset.act;
+      if (act === 'why') { RL.markViewed(); openIds.has(id) ? openIds.delete(id) : openIds.add(id); renderProposals(RL.state); return; }
+      b.disabled = true;
+      if (act === 'approve') RL.markViewed();
+      await RL.act(`/orders/${id}/${act}`, act === 'approve' ? 'Delivery dispatched' : 'Proposal rejected');
+      if (!RL.connected) RL.load();
+    });
+
+    // ---------- one-click auto demo ----------
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const waitFor = async (fn, ms = 40000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (RL.state && fn(RL.state)) return true; await sleep(300); } return false; };
+    let autoRunning = false;
+    $('btn-auto').onclick = async () => {
+      if (autoRunning) return; autoRunning = true; $('btn-auto').disabled = true;
+      const say = (m) => RL.toast(m, 'info');
+      try {
+        say('Auto demo: resetting…'); await RL.act('/reset'); if (!RL.connected) await RL.load(); await sleep(1200);
+        say('Step 1: a flood hits'); await RL.act('/trigger_flood');
+        if (!(await waitFor((s) => !s.planning && s.counts.pending > 0))) throw new Error('planning');
+        tab('p'); say('Step 2: review the proposals'); await sleep(3500);
+        say('Step 3: approving every delivery'); RL.markViewed();
+        for (const o of RL.state.orders.filter((x) => x.status === 'pending')) await RL.act(`/orders/${o.id}/approve`);
+        await waitFor((s) => s.trucks.some((t) => t.progress_pct > 8), 20000); await sleep(1500);
+        say('Step 4: a road gets blocked'); $('btn-block').click();
+        await sleep(3000); tab('l'); say('Watch the Route agent re-plan. Open Decisions for the reasons.');
+      } catch (e) { RL.toast('The auto demo stopped. Try Reset demo and run it again.', 'error'); }
+      autoRunning = false; $('btn-auto').disabled = false;
+    };
+
+    // tabs
+    function tab(which) {
+      ['p', 'l', 'w', 'f'].forEach((t) => { $('tab-' + t).setAttribute('aria-selected', t === which); $('panel-' + t).classList.toggle('hidden', t !== which); });
+      if (which === 'p') RL.markViewed();
+    }
+    ['p', 'l', 'w', 'f'].forEach((t) => ($('tab-' + t).onclick = () => tab(t)));
+    const tabCss = document.createElement('style');
+    tabCss.textContent = '.tab{display:flex;align-items:center;justify-content:center;gap:.35rem;font-weight:700;font-size:.8rem;color:var(--c-on-surface-variant);border-bottom:3px solid transparent;min-height:46px;padding:0 .25rem;transition:color .2s,background-color .2s}.tab:hover{background:var(--c-surface-container)}.tab[aria-selected=true]{color:var(--c-primary);border-bottom-color:var(--c-primary)}';
+    document.head.appendChild(tabCss);
+
+    RL.start();
+  })();
+  </script>
+</body>
+</html>

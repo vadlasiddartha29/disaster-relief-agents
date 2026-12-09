@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · ReliefLink</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/static/tailwind-config.js"></script>
+</head>
+<body class="bg-background text-on-surface font-body">
+  <div id="rl-header"></div>
+  <main id="main" class="max-w-3xl mx-auto px-gutter md:px-margin py-6 pb-24 md:pb-8">
+    <div data-view="loading" class="space-y-4" aria-busy="true"><div class="skeleton h-12 w-1/2"></div><div class="skeleton h-40"></div><div class="skeleton h-40"></div></div>
+    <div data-view="error" class="hidden rl-card p-8 text-center" role="alert">
+      <span class="material-symbols-outlined text-error" style="font-size:40px">cloud_off</span>
+      <h2 class="text-headline-md mt-2">We could not load your settings</h2>
+      <p data-error-text class="text-on-surface-variant mt-1"></p>
+      <button data-retry class="rl-btn rl-btn-primary mt-4">Try again</button>
+    </div>
+
+    <form data-view="ready" id="form" class="hidden space-y-4" novalidate>
+      <div><p class="font-mono text-label-sm uppercase text-outline">Preferences</p><h1 class="text-headline-lg">Settings</h1>
+        <p class="text-body-md text-on-surface-variant mt-1">Saving changes restarts the demo with the new setup.</p></div>
+
+      <section class="rl-card p-5 space-y-3" aria-labelledby="s-area">
+        <h2 id="s-area" class="text-title-md flex items-center gap-2"><span class="material-symbols-outlined text-primary">location_city</span>Area</h2>
+        <label class="block"><span class="text-body-sm font-bold">District</span>
+          <select id="district" class="mt-1 w-full min-h-[44px] px-3 rounded-lg border border-outline-variant bg-surface text-body-md"></select></label>
+        <p class="text-label-sm text-on-surface-variant">Choose a part of Hyderabad to plan for. Only shelters in that area are used.</p>
+      </section>
+
+      <section class="rl-card p-5 space-y-5" aria-labelledby="s-size">
+        <h2 id="s-size" class="text-title-md flex items-center gap-2"><span class="material-symbols-outlined text-primary">local_shipping</span>Trucks and shelters</h2>
+        <label class="block"><span class="flex justify-between text-body-sm font-bold"><span>Number of trucks</span><output id="trucks-out" class="font-mono">6</output></span>
+          <input id="trucks" type="range" min="1" max="6" step="1" class="w-full accent-primary h-8" aria-describedby="trucks-help">
+          <span id="trucks-help" class="text-label-sm text-on-surface-variant">With fewer trucks, some proposals will wait for a free truck.</span></label>
+        <label class="block"><span class="flex justify-between text-body-sm font-bold"><span>Number of shelters</span><output id="shelters-out" class="font-mono">5</output></span>
+          <input id="shelters" type="range" min="1" max="5" step="1" class="w-full accent-primary h-8"></label>
+      </section>
+
+      <section class="rl-card p-5 space-y-4" aria-labelledby="s-wx">
+        <h2 id="s-wx" class="text-title-md flex items-center gap-2"><span class="material-symbols-outlined text-primary">cloud</span>Weather and speed</h2>
+        <div class="flex items-center justify-between gap-4">
+          <div><p class="text-body-sm font-bold" id="wx-label">Use live weather</p><p class="text-label-sm text-on-surface-variant">On: real rainfall from Open-Meteo, with automatic fallback. Off: always simulated.</p><p id="wx-now" class="mt-1"></p></div>
+          <button type="button" id="wx" role="switch" aria-checked="true" aria-labelledby="wx-label" class="relative w-14 h-8 shrink-0 rounded-full bg-primary transition" title="Switch between live and simulated weather"><span class="absolute top-1 left-1 w-6 h-6 rounded-full bg-surface shadow transition-transform" id="wx-knob"></span></button>
+        </div>
+        <label class="block"><span class="text-body-sm font-bold">Truck speed in the demo</span>
+          <select id="speed" class="mt-1 w-full min-h-[44px] px-3 rounded-lg border border-outline-variant bg-surface text-body-md">
+            <option value="5">Slow (5x real time)</option><option value="10">Relaxed (10x)</option><option value="20">Normal (20x)</option><option value="40">Fast (40x)</option><option value="60">Very fast (60x)</option></select></label>
+        <p class="text-label-sm text-on-surface-variant flex items-center gap-1"><span class="material-symbols-outlined" style="font-size:16px">smart_toy</span><span id="ai"></span></p>
+      </section>
+
+      <div class="flex flex-wrap gap-3">
+        <button type="submit" id="save" class="rl-btn rl-btn-primary" title="Save and restart the demo"><span class="material-symbols-outlined">save</span>Save and restart demo</button>
+      </div>
+
+      <section class="rl-card p-5 border-error/40" aria-labelledby="s-reset">
+        <h2 id="s-reset" class="text-title-md flex items-center gap-2 text-error"><span class="material-symbols-outlined">restart_alt</span>Reset data</h2>
+        <p class="text-body-sm text-on-surface-variant mt-1">Clears all proposals, deliveries and the activity log, and puts stock, trucks and roads back to the start. Your settings stay as they are.</p>
+        <button type="button" id="reset" class="rl-btn rl-btn-danger mt-3" title="Clear everything and start over"><span class="material-symbols-outlined">delete_sweep</span>Reset data</button>
+      </section>
+    </form>
+  </main>
+  <div id="rl-footer"></div>
+  <div id="rl-mobile-nav"></div>
+  <script src="/static/config.js"></script>
+  <script src="/static/layout.js"></script>
+  <script src="/static/app.js"></script>
+  <script>
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    RL.bindViews();
+    let live = true, filled = false;
+    const setLive = (v) => { live = v; $('wx').setAttribute('aria-checked', v); $('wx').style.background = v ? 'var(--c-primary)' : 'var(--c-outline)'; $('wx-knob').style.transform = v ? 'translateX(24px)' : 'none'; };
+    RL.on('state', (s) => {
+      $('wx-now').innerHTML = RL.weatherBadge(s.weather);
+      $('ai').textContent = s.ai.enabled ? 'Claude (with tool calling) is helping the Orchestrator.' : 'Agents use built-in rules. Add an ANTHROPIC_API_KEY to let Claude help.';
+      if (filled) return; filled = true;
+      $('district').innerHTML = s.districts.map((d) => `<option ${d === s.settings.district ? 'selected' : ''}>${RL.esc(d)}</option>`).join('');
+      $('trucks').value = s.settings.trucks; $('trucks-out').textContent = s.settings.trucks;
+      $('shelters').value = s.settings.shelters; $('shelters-out').textContent = s.settings.shelters;
+      $('speed').value = s.settings.sim_speed; setLive(s.settings.weather_mode === 'live');
+    });
+    $('trucks').oninput = (e) => ($('trucks-out').textContent = e.target.value);
+    $('shelters').oninput = (e) => ($('shelters-out').textContent = e.target.value);
+    $('wx').onclick = () => setLive(!live);
+    $('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const b = $('save'); b.disabled = true;
+      const r = await RL.api('/settings', 'POST', { district: $('district').value, trucks: +$('trucks').value, shelters: +$('shelters').value, weather_mode: live ? 'live' : 'simulated', sim_speed: +$('speed').value });
+      b.disabled = false;
+      RL.toast(r.ok ? 'Saved. The demo has restarted.' : r.message, r.ok ? 'success' : 'error');
+      if (r.ok) RL.load();
+    };
+    $('reset').onclick = async () => {
+      if (!confirm('Reset all data? Proposals, deliveries and the activity log will be cleared.')) return;
+      const r = await RL.act('/reset', 'Data reset');
+      if (r.ok) RL.load();
+    };
+    RL.start();
+  })();
+  </script>
+</body>
+</html>

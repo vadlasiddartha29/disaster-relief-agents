@@ -83,3 +83,10 @@ The browser needs internet for the Tailwind CDN, Leaflet, fonts and map tiles.
 
 1. Push this repo to GitHub. 2. On render.com choose New > Blueprint (or Web Service), pick the repo and branch.
 3. Build: `pip install -r requirements.txt`. Start: `uvicorn main:app --host 0.0.0.0 --port $PORT`. `render.yaml` and `Procfile` are included.
+
+## Security
+
+- Optional admin key: set `RELIEFLINK_TOKEN` and every action (trigger, approve, block, reset, settings) requires it; viewing stays open. The browser asks for the key once and remembers it.
+- Security headers on every response: CSP, `X-Frame-Options: DENY`, `nosniff`, no referrer, locked-down permissions.
+- Input checks on all ids, request size limit, per-IP rate limit (90 actions/min), cap on live connections, API docs endpoints disabled.
+- All text shown in the UI is HTML-escaped; no secrets are sent to the browser; the API key is read only from the environment.

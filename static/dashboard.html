@@ -166,9 +166,9 @@
         const state = done[i] ? 'done' : i === cur ? 'current' : 'todo';
         const cls = state === 'current' ? 'border-primary bg-primary-container' : state === 'done' ? 'border-outline-variant bg-surface' : 'border-outline-variant bg-surface opacity-80';
         const dot = state === 'done' ? 'bg-secondary text-on-primary' : state === 'current' ? 'bg-primary text-on-primary' : 'bg-surface-container-high text-on-surface-variant';
-        return `<li class="rounded-lg border ${cls} px-3 py-2 flex items-center gap-3" ${state === 'current' ? 'aria-current="step"' : ''}>
-          <span class="w-8 h-8 shrink-0 rounded-full flex items-center justify-center font-bold text-body-sm ${dot}">${state === 'done' ? '<span class="material-symbols-outlined" style="font-size:18px">check</span>' : i + 1}</span>
-          <span class="min-w-0"><span class="block font-bold text-body-sm leading-tight">${st[0]}</span><span class="block text-label-sm text-on-surface-variant leading-tight">${state === 'current' ? st[2] : state === 'done' ? 'Done' : 'Next'}</span></span></li>`;
+        return `<li class="rounded-full border ${cls} pl-2 pr-4 py-1.5 flex items-center gap-2.5" ${state === 'current' ? 'aria-current="step"' : ''}>
+          <span class="w-7 h-7 shrink-0 rounded-full flex items-center justify-center font-bold text-label-md ${dot}">${state === 'done' ? '<span class="material-symbols-outlined" style="font-size:18px">check</span>' : i + 1}</span>
+          <span class="min-w-0"><span class="block font-bold text-body-sm leading-tight">${st[0]}</span><span class="hidden md:block text-label-sm text-on-surface-variant leading-tight">${state === 'current' ? st[2] : state === 'done' ? 'Done' : 'Next'}</span></span></li>`;
       }).join('');
     }
 

@@ -7,7 +7,12 @@ import os
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI
+import hmac
+import re
+import time
+from collections import defaultdict, deque
+
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -51,7 +56,53 @@ async def lifespan(app: FastAPI):
         t.cancel()
 
 
-app = FastAPI(title="ReliefLink", version="1.0", lifespan=lifespan)
+# ---- security ---------------------------------------------------------------
+# Optional admin key: if RELIEFLINK_TOKEN is set, every action (POST) needs it. Reading stays open.
+ADMIN_TOKEN = os.environ.get("RELIEFLINK_TOKEN", "")
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
+RATE_LIMIT, RATE_WINDOW = 90, 60          # max POSTs per IP per minute
+MAX_SSE = 60                               # max simultaneous live connections
+MAX_BODY = 4096
+_hits: dict[str, deque] = defaultdict(deque)
+_sse_open = 0
+
+CSP = ("default-src 'self'; "
+       "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com; "
+       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; "
+       "font-src https://fonts.gstatic.com; "
+       "img-src 'self' data: https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://unpkg.com; "
+       "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
+
+app = FastAPI(title="ReliefLink", version="1.0", lifespan=lifespan,
+              docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def security(request: Request, call_next):
+    if request.method == "POST":
+        ip = request.client.host if request.client else "?"
+        now = time.time()
+        q = _hits[ip]
+        while q and now - q[0] > RATE_WINDOW:
+            q.popleft()
+        if len(q) >= RATE_LIMIT:
+            return JSONResponse({"ok": False, "message": "Too many actions. Please wait a moment."}, status_code=429)
+        q.append(now)
+        if int(request.headers.get("content-length") or 0) > MAX_BODY:
+            return JSONResponse({"ok": False, "message": "Request too large."}, status_code=413)
+        if ADMIN_TOKEN and not hmac.compare_digest(request.headers.get("x-relief-token", ""), ADMIN_TOKEN):
+            return JSONResponse({"ok": False, "message": "Admin key required.", "auth": True}, status_code=401)
+    resp = await call_next(request)
+    resp.headers.update({
+        "Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer", "Permissions-Policy": "geolocation=(), camera=(), microphone=()",
+        "Cross-Origin-Opener-Policy": "same-origin",
+    })
+    return resp
+
+
+def _bad_id(value: str) -> JSONResponse | None:
+    return None if ID_RE.match(value) else JSONResponse({"ok": False, "message": "Invalid id."}, status_code=400)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -84,23 +135,27 @@ async def trigger_flood():
 
 @app.post("/block_road/{road_id}")
 async def block_road(road_id: str):
+    if (e := _bad_id(road_id)): return e
     res = await orch.block_road(road_id)
     return JSONResponse(res, status_code=200 if res["ok"] else 404)
 
 
 @app.post("/unblock_road/{road_id}")
 async def unblock_road(road_id: str):
+    if (e := _bad_id(road_id)): return e
     res = await orch.unblock_road(road_id)
     return JSONResponse(res, status_code=200 if res["ok"] else 404)
 
 
 @app.post("/orders/{order_id}/approve")
 async def approve(order_id: str):
+    if (e := _bad_id(order_id)): return e
     return _result(await orch.approve(order_id))
 
 
 @app.post("/orders/{order_id}/reject")
 async def reject(order_id: str):
+    if (e := _bad_id(order_id)): return e
     return _result(await orch.reject(order_id))
 
 
@@ -112,7 +167,8 @@ async def reset():
 
 @app.get("/settings")
 async def get_settings():
-    return {"settings": orch.settings, "districts": orch.state()["districts"], "ai": orch.llm_enabled}
+    return {"settings": orch.settings, "districts": orch.state()["districts"], "ai": orch.llm_enabled,
+            "locked": bool(ADMIN_TOKEN)}
 
 
 @app.post("/settings")
@@ -127,9 +183,14 @@ async def post_settings(body: dict[str, Any]):
 @app.get("/events")
 async def events():
     """Server-Sent Events: 'message' (agent log), 'state' (full snapshot), 'tick' (truck positions)."""
+    global _sse_open
+    if _sse_open >= MAX_SSE:
+        return JSONResponse({"ok": False, "message": "Too many live viewers right now."}, status_code=503)
+    _sse_open += 1
     q = bus.subscribe()
 
     async def gen():
+        global _sse_open
         try:
             yield "retry: 2000\n\n"
             yield f"event: state\ndata: {json.dumps(orch.state())}\n\n"
@@ -140,6 +201,7 @@ async def events():
                 except asyncio.TimeoutError:
                     yield ": keep-alive\n\n"
         finally:
+            _sse_open -= 1
             bus.unsubscribe(q)
 
     return StreamingResponse(gen(), media_type="text/event-stream",

@@ -66,11 +66,20 @@
   };
   const FRIENDLY = 'We could not reach the ReliefLink server. Check your connection and try again.';
 
-  RL.api = async (path, method = 'GET', body) => {
+  RL.api = async (path, method = 'GET', body, retried = false) => {
     let res;
+    const headers = {};
+    if (body) headers['Content-Type'] = 'application/json';
+    const key = localStorage.getItem('rl-key'); if (key) headers['X-Relief-Token'] = key;
     try {
-      res = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+      res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
     } catch (e) { return { ok: false, message: FRIENDLY, network: true }; }
+    if (res.status === 401 && !retried) {
+      const k = window.prompt('This demo is protected. Enter the admin key to continue:');
+      if (k) { localStorage.setItem('rl-key', k.trim()); return RL.api(path, method, body, true); }
+      return { ok: false, message: 'An admin key is needed for this action.' };
+    }
+    if (res.status === 401) localStorage.removeItem('rl-key');
     let data = {};
     try { data = await res.json(); } catch (e) { /* not JSON */ }
     if (!res.ok) return { ok: false, message: data.message || 'That did not work. Please try again.', data };

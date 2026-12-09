@@ -77,6 +77,8 @@ class Orchestrator:
         self.emit_state()
 
     async def update_settings(self, new: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(new, dict):
+            raise ValueError('settings must be an object')
         s = dict(self.settings)
         if "district" in new and new["district"] in DISTRICTS:
             s["district"] = new["district"]

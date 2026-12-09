@@ -1,1 +1,80 @@
-# disaster-relief-agents
+# ReliefLink
+
+An AI-powered emergency response and supply-chain platform. Specialised agents coordinate relief
+deliveries during a flood in Hyderabad, India, and **a person approves every dispatch**.
+
+- **Hazard agent**: rainfall and flood risk per zone, marks unsafe roads
+- **Inventory agent**: stock, shortages, nearest warehouse with enough stock
+- **Fleet agent**: vehicles, capacity, fuel, truck selection (explains when none fits)
+- **Route agent**: A* on the road graph (networkx), avoids blocked/flooded roads, re-plans live
+- **Orchestrator**: one proposal per shelter (water + food + medicine), dispatch, approve/reject
+
+Works fully **without an API key**. If `ANTHROPIC_API_KEY` is set, Claude (tool calling) helps the
+Orchestrator choose depot and truck; on any failure it falls back to the built-in rules.
+Weather uses Open-Meteo (no key) and falls back automatically to simulated rain with a visible
+"Simulated weather" badge.
+
+## Architecture
+
+```
+ Browser (static multi-page app: Tailwind CDN + vanilla JS + Leaflet/OSM)
+   index / dashboard / proposals / activity / how-it-works / settings
+   shared: tailwind-config.js, layout.js (header, nav, footer), app.js (API, SSE, map kit)
+        |  REST (POST /trigger_flood, /orders/{id}/approve ...)     ^  SSE  GET /events
+        v                                                           |  (message, state, tick)
+ +-------------------------- main.py (FastAPI) -------------------------------+
+ |                                                                            |
+ |   orchestrator.py  ----------------------------------------------+        |
+ |     |  owns world + truck simulation (1 s tick)                   |        |
+ |     +-- hazard_agent.py     (Open-Meteo / simulated, flood roads) |        |
+ |     +-- inventory_agent.py  (shortages, depots)                   v        |
+ |     +-- fleet_agent.py      (trucks, fuel)                  event_bus.py   |
+ |     +-- route_agent.py      (A*, re-plan)  ------------->  (every message: |
+ |                                                             time, agent,   |
+ |   seed_data.py  (25 nodes, 36 roads, 3 depots, 5 shelters,  text, reason)  |
+ |                  6 vehicles, 5 flood zones)                    |           |
+ +----------------------------------------------------------------|-----------+
+                                                                  v
+                                                    SQLite (relieflink.db): activity log + settings
+```
+
+## Run
+
+Python 3.11+.
+
+```bash
+pip install -r requirements.txt
+```
+
+```bash
+uvicorn main:app --port 8000
+```
+
+Open http://localhost:8000. Optional, to let Claude help choose depots and trucks:
+
+```bash
+export ANTHROPIC_API_KEY=your-key
+```
+
+Pages: `/`, `/dashboard`, `/proposals`, `/activity`, `/how-it-works`, `/settings`.
+API: `GET /state`, `POST /trigger_flood`, `POST /block_road/{road_id}`, `POST /unblock_road/{road_id}`,
+`POST /orders/{id}/approve`, `POST /orders/{id}/reject`, `GET /events` (SSE), `POST /reset`,
+`GET|POST /settings`.
+
+The browser needs internet for the Tailwind CDN, Leaflet, fonts and map tiles.
+
+## 5-step demo
+
+1. Open **/dashboard**. The banner says "Waiting for flood alert". Click **Trigger flood**.
+2. Watch the flood zones turn red/orange and the agents explain themselves in **Live decisions**.
+   Five proposals appear, one per shelter. Click **Why this plan?** on one (note LB Nagar is skipped: no medicine).
+3. Click **Approve all** (or approve one by one). Trucks start driving along their routes.
+4. Click **Block a road**. The Route agent re-plans the moving truck: the new route turns purple,
+   the ETA updates and the log explains why. You can also click any road on the map to block or re-open it.
+5. Open **/activity** to filter by agent and read the reasoning, then **Reset demo** to start again.
+
+## Notes
+
+- Stock, trucks and proposals live in memory and reset on restart; settings and the activity log are stored in SQLite.
+- Flooded roads: all non-highway roads in a Critical zone, and low-lying roads in a High zone. Shelter and depot access roads stay open (they sit on higher ground).
+- The Claude tool-calling path is optional and was not exercised in development (no key available); the rule-based path is what the tests used.

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Activity · ReliefLink</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/static/tailwind-config.js"></script>
+</head>
+<body class="bg-background text-on-surface font-body">
+  <div id="rl-header"></div>
+
+  <main id="main" class="max-w-3xl mx-auto px-gutter md:px-margin py-6 pb-24 md:pb-8">
+    <div data-view="loading" class="space-y-4" aria-busy="true"><div class="skeleton h-16 w-2/3"></div><div class="skeleton h-40"></div><div class="skeleton h-40"></div></div>
+    <div data-view="error" class="hidden rl-card p-8 text-center max-w-xl mx-auto" role="alert">
+      <span class="material-symbols-outlined text-error" style="font-size:40px">cloud_off</span>
+      <h2 class="text-headline-md mt-2">We could not load this page</h2>
+      <p data-error-text class="text-on-surface-variant mt-1"></p>
+      <button data-retry class="rl-btn rl-btn-primary mt-4">Try again</button>
+    </div>
+    <div data-view="ready" class="hidden">
+      <p class="font-mono text-label-sm uppercase text-outline">Full decision log</p>
+      <h1 class="text-headline-lg">Activity</h1>
+      <p class="text-body-md text-on-surface-variant mt-1 mb-4">Every message the agents send, with the reasoning behind it. Tap “Why?” to expand.</p>
+      <div class="rl-card p-3 md:p-4 mb-4 space-y-3">
+        <label class="relative block"><span class="sr-only">Search the log</span>
+          <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline">search</span>
+          <input id="q" type="search" placeholder="Search decisions, e.g. “Koti” or “truck”" class="w-full min-h-[44px] pl-10 pr-3 rounded-lg border border-outline-variant bg-surface text-body-md"></label>
+        <div id="chips" class="flex flex-wrap gap-2" role="group" aria-label="Filter by agent"></div>
+      </div>
+      <p id="count" class="text-label-md text-on-surface-variant mb-3" aria-live="polite"></p>
+      <ol id="timeline" class="space-y-3"></ol>
+      <div id="empty" class="hidden rl-card p-10 text-center text-on-surface-variant"><span class="material-symbols-outlined" style="font-size:44px">history</span><p class="font-bold text-title-md mt-2 text-on-surface" id="empty-t">No decisions yet.</p><p id="empty-s">Click <b>Trigger flood</b> on the dashboard and the agents will start explaining themselves here.</p></div>
+    </div>
+  </main>
+  <div id="rl-footer"></div>
+  <div id="rl-mobile-nav"></div>
+  <script src="/static/layout.js"></script>
+  <script src="/static/app.js"></script>
+  <script>
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    RL.bindViews();
+    let agent = 'all', q = '', epoch = null;
+    const order = ['hazard', 'inventory', 'fleet', 'route', 'orchestrator', 'human'];
+    function item(e) {
+      const m = RL.AGENTS[e.agent] || RL.AGENTS.system;
+      const lvl = { alert: 'var(--c-risk-critical)', warning: 'var(--c-risk-high)', success: 'var(--c-risk-low)' }[e.level];
+      return `<li class="rl-card p-3 md:p-4 border-l-4" style="border-left-color:${m.color}" data-id="${e.id}">
+        <div class="flex items-center justify-between gap-2"><span class="inline-flex items-center gap-2"><span class="w-8 h-8 rounded-full flex items-center justify-center text-on-primary" style="background:${m.color}"><span class="material-symbols-outlined icon-fill" style="font-size:18px">${m.icon}</span></span><span class="font-bold text-label-md" style="color:${m.color}">${m.label}</span>${lvl ? '<span class="w-2 h-2 rounded-full" style="background:'+lvl+'" title="'+e.level+'"></span>' : ''}</span><span class="font-mono text-label-sm text-outline">${RL.esc(e.time)}</span></div>
+        <p class="text-body-md mt-2">${RL.esc(e.text)}</p>
+        ${e.reasoning ? '<details class="mt-2"><summary class="cursor-pointer text-body-sm font-bold text-primary select-none" title="See the reasoning">Why?</summary><p class="text-body-sm text-on-surface-variant mt-1 bg-surface-container rounded-lg p-3">'+RL.esc(e.reasoning)+'</p></details>' : ''}</li>`;
+    }
+    const match = (e) => (agent === 'all' || e.agent === agent) && (!q || (e.text + ' ' + e.reasoning).toLowerCase().includes(q));
+    function chips() {
+      const counts = {}; RL.events.forEach((e) => (counts[e.agent] = (counts[e.agent] || 0) + 1));
+      $('chips').innerHTML = ['all'].concat(order).map((a) => {
+        const m = RL.AGENTS[a]; const n = a === 'all' ? RL.events.length : (counts[a] || 0);
+        return `<button class="filter-chip" data-a="${a}" aria-pressed="${agent === a}" title="${m ? m.what : 'Show everything'}">${m ? '<span class="material-symbols-outlined icon-fill" style="font-size:16px">'+m.icon+'</span>' : ''}${m ? m.label : 'All'}<span class="opacity-80">${n}</span></button>`;
+      }).join('');
+    }
+    function list() {
+      chips();
+      const ev = RL.events.filter(match).reverse();
+      $('timeline').innerHTML = ev.map(item).join('');
+      $('count').textContent = ev.length + ' of ' + RL.events.length + ' decisions shown';
+      const none = ev.length === 0;
+      $('empty').classList.toggle('hidden', !none);
+      if (none && RL.events.length) { $('empty-t').textContent = 'Nothing matches.'; $('empty-s').textContent = 'Try another agent or a different search.'; }
+      else { $('empty-t').textContent = 'No decisions yet.'; $('empty-s').innerHTML = 'Click <b>Trigger flood</b> on the dashboard and the agents will start explaining themselves here.'; }
+    }
+    RL.on('state', (s) => { if (epoch !== s.epoch) { epoch = s.epoch; list(); } });
+    RL.on('message', (e) => { if (match(e)) { $('timeline').insertAdjacentHTML('afterbegin', item(e)); $('empty').classList.add('hidden'); } chips(); $('count').textContent = $('timeline').children.length + ' of ' + RL.events.length + ' decisions shown'; });
+    $('chips').addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) { agent = b.dataset.a; list(); } });
+    $('q').addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); list(); });
+    RL.start();
+  })();
+  </script>
+</body>
+</html>

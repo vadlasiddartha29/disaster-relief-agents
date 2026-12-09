@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Proposals · ReliefLink</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/static/tailwind-config.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body class="bg-background text-on-surface font-body">
+  <div id="rl-header"></div>
+
+  <main id="main" class="max-w-container mx-auto px-gutter md:px-margin py-6 pb-24 md:pb-8">
+    <div data-view="loading" class="space-y-4" aria-busy="true"><div class="skeleton h-16 w-2/3"></div><div class="skeleton h-40"></div><div class="skeleton h-40"></div></div>
+    <div data-view="error" class="hidden rl-card p-8 text-center max-w-xl mx-auto" role="alert">
+      <span class="material-symbols-outlined text-error" style="font-size:40px">cloud_off</span>
+      <h2 class="text-headline-md mt-2">We could not load this page</h2>
+      <p data-error-text class="text-on-surface-variant mt-1"></p>
+      <button data-retry class="rl-btn rl-btn-primary mt-4">Try again</button>
+    </div>
+    <div data-view="ready" class="hidden">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-4">
+        <div><p class="font-mono text-label-sm uppercase text-outline">Human approval</p><h1 class="text-headline-lg">Delivery proposals</h1>
+          <p class="text-body-md text-on-surface-variant mt-1">One plan per shelter, with water, food and medicine together. Nothing leaves until you approve.</p></div>
+        <button id="btn-all" class="rl-btn rl-btn-primary" title="Approve every proposal that needs approval"><span class="material-symbols-outlined">done_all</span>Approve all</button>
+      </div>
+      <div id="filters" class="flex flex-wrap gap-2 mb-4" role="group" aria-label="Filter by status"></div>
+      <div id="empty" class="hidden rl-card p-10 text-center text-on-surface-variant">
+        <span class="material-symbols-outlined" style="font-size:44px">local_shipping</span>
+        <p class="font-bold text-title-md mt-2 text-on-surface">No deliveries yet.</p>
+        <p>Click <b>Trigger flood</b> on the dashboard to start.</p>
+        <a href="/dashboard" class="rl-btn rl-btn-primary mt-4">Go to dashboard</a>
+      </div>
+      <div id="none-match" class="hidden rl-card p-8 text-center text-on-surface-variant">No proposals with this status.</div>
+      <div id="cards" class="grid lg:grid-cols-2 gap-4"></div>
+    </div>
+  </main>
+  <div id="rl-footer"></div>
+  <div id="rl-mobile-nav"></div>
+  <script src="/static/layout.js"></script>
+  <script src="/static/app.js"></script>
+  <script>
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    RL.bindViews();
+    const cards = {}; let filter = 'all', lastEpoch = null;
+    const FILTERS = [['all', 'All'], ['pending', 'Needs approval'], ['in_transit', 'In transit'], ['delivered', 'Delivered'], ['rejected', 'Rejected']];
+    const sig = (o) => [o.status, o.stuck, o.route ? o.route.version : 0, o.reroutes, o.vehicle_id, o.hold_reason, o.reasoning.length].join('|');
+
+    function cardHtml(o, s) {
+      const z = s.zones.find((x) => x.id === o.zone_id);
+      const tiles = Object.keys(RL.ITEM).map((k) => `<div class="rounded-lg bg-surface-container p-3 text-center" title="${RL.ITEM[k].label} to deliver"><span class="material-symbols-outlined text-primary">${RL.ITEM[k].icon}</span><div class="font-heading font-bold text-title-md leading-tight">${RL.fmt.num(o.items[k])}</div><div class="text-label-sm text-on-surface-variant">${RL.ITEM[k].label} (${RL.ITEM[k].unit})</div></div>`).join('');
+      const rows = [['Truck', o.vehicle_name || 'Not assigned yet'], ['From depot', o.depot_name || 'Not chosen yet'], ['Distance', o.route ? RL.fmt.km(o.distance_km) : 'No safe road yet'], ['ETA', o.route ? `<span data-eta>${RL.fmt.eta(o.eta_min)}</span>` : 'Not available']]
+        .map((r) => `<div><dt class="text-label-sm text-on-surface-variant">${r[0]}</dt><dd class="font-bold text-body-sm">${r[1].startsWith('<') ? r[1] : RL.esc(r[1])}</dd></div>`).join('');
+      const act = o.status === 'pending' ? `<button class="rl-btn rl-btn-primary" data-act="approve" title="Send this truck now"><span class="material-symbols-outlined">check</span>Approve</button><button class="rl-btn rl-btn-danger" data-act="reject" title="Cancel this plan and free the truck and stock"><span class="material-symbols-outlined">close</span>Reject</button>`
+        : o.status === 'waiting' ? '<button class="rl-btn rl-btn-danger" data-act="reject">Cancel proposal</button>' : '';
+      const note = o.route && o.route.rerouted ? `<p class="mt-3 rounded-lg px-3 py-2 text-body-sm font-bold" style="background:var(--c-tertiary-container);color:var(--c-on-tertiary-container)"><span class="material-symbols-outlined" style="font-size:18px">alt_route</span> Re-routed ${o.reroutes}x because a road became unsafe.</p>` : '';
+      const hold = o.status === 'waiting' || o.stuck ? `<p class="mt-3 rounded-lg px-3 py-2 text-body-sm font-bold chip-waiting">${RL.esc(o.stuck ? 'The truck is holding: there is no safe road right now.' : o.hold_reason)}</p>` : '';
+      return `
+      <div class="p-4 md:p-5">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div><h2 class="text-title-md leading-tight">${RL.esc(o.shelter_name)}</h2><p class="text-label-sm font-mono text-outline mt-0.5">${o.id}</p></div>
+          <div class="flex flex-wrap gap-1.5">${z ? RL.riskChip(z.risk) : ''}${RL.chip(o)}</div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 mt-4">${tiles}</div>
+        <dl class="grid grid-cols-2 gap-x-4 gap-y-2 mt-4">${rows}</dl>
+        ${o.status === 'in_transit' ? '<div class="h-2 bg-surface-container-high rounded-full mt-4 overflow-hidden" title="Trip progress"><div data-prog class="h-full bg-primary transition-all" style="width:'+o.progress_pct+'%"></div></div>' : ''}
+        ${note}${hold}
+      </div>
+      <div data-mini class="h-44 bg-surface-container border-y border-outline-variant ${o.route ? '' : 'hidden'}" aria-label="Route preview map"></div>
+      <div class="p-4 md:p-5">
+        <div class="flex flex-wrap gap-2 ${act ? 'mb-3' : ''}">${act}</div>
+        <details class="group"><summary class="cursor-pointer font-bold text-body-sm text-primary select-none" title="What each agent decided and why">Why this plan? (${o.reasoning.length} steps)</summary>
+          <ol class="mt-3 space-y-3">${o.reasoning.map((r) => `<li class="border-l-4 pl-3" style="border-color:${(RL.AGENTS[r.agent]||RL.AGENTS.system).color}">${RL.agentBadge(r.agent)}<p class="text-body-sm mt-0.5">${RL.esc(r.text)}</p>${r.why ? '<p class="text-label-sm text-on-surface-variant mt-0.5">'+RL.esc(r.why)+'</p>' : ''}</li>`).join('')}</ol></details>
+      </div>`;
+    }
+
+    function fill(o, s) {
+      let c = cards[o.id];
+      if (!c) { const el = document.createElement('article'); el.className = 'rl-card overflow-hidden'; el.dataset.order = o.id; $('cards').appendChild(el); c = cards[o.id] = { el, sig: null, mini: null }; }
+      if (c.sig !== sig(o)) {
+        const open = c.el.querySelector('details') && c.el.querySelector('details').open;
+        c.el.innerHTML = cardHtml(o, s); c.sig = sig(o);
+        if (open) c.el.querySelector('details').open = true;
+        c.mini = null;
+        const host = c.el.querySelector('[data-mini]');
+        if (o.route && host && !host.classList.contains('hidden')) c.mini = new RL.MiniMap(host, o, s);
+      } else if (c.mini && c.mini.map) c.mini.truck(s, o.id);
+      const e = c.el.querySelector('[data-eta]'); if (e && o.route) e.textContent = RL.fmt.eta(o.eta_min);
+      const p = c.el.querySelector('[data-prog]'); if (p) p.style.width = o.progress_pct + '%';
+      c.el.classList.toggle('hidden', filter !== 'all' && o.status !== filter);
+    }
+
+    function render(s) {
+      if (lastEpoch !== s.epoch) { Object.values(cards).forEach((c) => c.el.remove()); Object.keys(cards).forEach((k) => delete cards[k]); lastEpoch = s.epoch; }
+      const ids = new Set(s.orders.map((o) => o.id));
+      Object.keys(cards).forEach((k) => { if (!ids.has(k)) { cards[k].el.remove(); delete cards[k]; } });
+      s.orders.forEach((o) => fill(o, s));
+      $('empty').classList.toggle('hidden', s.orders.length > 0);
+      const visible = s.orders.filter((o) => filter === 'all' || o.status === filter).length;
+      $('none-match').classList.toggle('hidden', !s.orders.length || visible > 0);
+      $('filters').classList.toggle('hidden', !s.orders.length);
+      $('filters').innerHTML = FILTERS.map(([k, l]) => `<button class="filter-chip" data-f="${k}" aria-pressed="${filter === k}">${l}<span class="opacity-80">${k === 'all' ? s.orders.length : (s.counts[k] || 0)}</span></button>`).join('');
+      $('btn-all').disabled = !s.counts.pending;
+      if (s.counts.pending) RL.markViewed();
+    }
+    RL.on('state', render);
+    RL.on('tick', () => RL.state && Object.entries(cards).forEach(([id, c]) => {
+      const o = RL.state.orders.find((x) => x.id === id); if (!o) return;
+      const e = c.el.querySelector('[data-eta]'); if (e) e.textContent = RL.fmt.eta(o.eta_min);
+      const p = c.el.querySelector('[data-prog]'); if (p) p.style.width = o.progress_pct + '%';
+      if (c.mini && c.mini.map) c.mini.truck(RL.state, id);
+    }));
+    $('filters').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; filter = b.dataset.f; render(RL.state); });
+    $('btn-all').onclick = async () => {
+      const pend = RL.state.orders.filter((o) => o.status === 'pending');
+      for (const o of pend) await RL.act('/orders/' + o.id + '/approve');
+      RL.toast(pend.length + ' deliveries dispatched', 'success'); if (!RL.connected) RL.load();
+    };
+    $('cards').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      const id = b.closest('article').dataset.order; b.disabled = true;
+      await RL.act('/orders/' + id + '/' + b.dataset.act, b.dataset.act === 'approve' ? 'Delivery dispatched' : 'Proposal rejected');
+      if (!RL.connected) RL.load();
+    });
+    RL.start();
+  })();
+  </script>
+</body>
+</html>

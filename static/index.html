@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReliefLink · AI-coordinated flood relief</title>
+  <meta name="description" content="Specialised AI agents coordinate relief deliveries during floods. People approve every dispatch.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/static/tailwind-config.js"></script>
+</head>
+<body class="bg-background text-on-surface font-body">
+  <div id="rl-header"></div>
+  <main id="main">
+    <!-- hero -->
+    <section class="max-w-container mx-auto px-gutter md:px-margin pt-10 md:pt-16 pb-10 grid lg:grid-cols-2 gap-10 items-center">
+      <div>
+        <span class="rl-chip chip-in_transit"><span class="material-symbols-outlined" style="font-size:14px">emergency_share</span>AI agents for disaster relief</span>
+        <h1 class="text-headline-lg md:text-display-lg mt-4">Relief supplies, routed in minutes. Approved by people.</h1>
+        <p class="text-body-lg text-on-surface-variant mt-4 max-w-xl">When a flood hits, ReliefLink's agents check the weather, count the stock, pick the trucks and plan safe routes. You review one clear proposal per shelter and press approve.</p>
+        <div class="flex flex-wrap gap-3 mt-6">
+          <a href="/dashboard" class="rl-btn rl-btn-primary" title="Open the live map and start the demo"><span class="material-symbols-outlined">play_arrow</span>Open live dashboard</a>
+          <a href="/how-it-works" class="rl-btn rl-btn-secondary" title="See how the agents work together"><span class="material-symbols-outlined">help</span>How it works</a>
+        </div>
+        <p id="live-status" class="mt-5 text-body-sm text-on-surface-variant" aria-live="polite"></p>
+      </div>
+      <!-- sample decision card -->
+      <div class="rl-card p-4 md:p-5" aria-label="Example of the agents talking">
+        <div class="flex items-center justify-between mb-3"><h2 class="text-title-md">What the agents say</h2><span class="rl-chip chip-pending">Example</span></div>
+        <ul class="space-y-3">
+          <li class="border-l-4 pl-3" style="border-color:var(--c-agent-hazard)"><span class="font-bold text-label-md" style="color:var(--c-agent-hazard)">Hazard agent</span><p class="text-body-sm">Heavy rain over the Musi River Basin: risk is CRITICAL. 3 roads are unsafe.</p></li>
+          <li class="border-l-4 pl-3" style="border-color:var(--c-agent-inventory)"><span class="font-bold text-label-md" style="color:var(--c-agent-inventory)">Inventory agent</span><p class="text-body-sm">Chaderghat Hall needs 1,112 L of water. LB Nagar is nearer but short of medicine, so I'm using Secunderabad.</p></li>
+          <li class="border-l-4 pl-3" style="border-color:var(--c-agent-route)"><span class="font-bold text-label-md" style="color:var(--c-agent-route)">Route agent</span><p class="text-body-sm">A bridge closed. Truck T-04 re-routed, new ETA 53 min.</p></li>
+          <li class="border-l-4 pl-3" style="border-color:var(--c-agent-orchestrator)"><span class="font-bold text-label-md" style="color:var(--c-agent-orchestrator)">Orchestrator</span><p class="text-body-sm">Proposal ready. Needs your approval.</p>
+            <div class="flex gap-2 mt-2"><span class="rl-btn rl-btn-primary rl-btn-sm" aria-hidden="true">Approve</span><span class="rl-btn rl-btn-danger rl-btn-sm" aria-hidden="true">Reject</span></div></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- agents -->
+    <section class="max-w-container mx-auto px-gutter md:px-margin py-10" aria-labelledby="ag-h">
+      <h2 id="ag-h" class="text-headline-lg">Five agents, one plan</h2>
+      <p class="text-body-md text-on-surface-variant mt-1 max-w-2xl">Each agent does one job and explains itself in plain language.</p>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-4 mt-6">
+        <article class="rl-card p-4"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-hazard);font-size:30px">thunderstorm</span><h3 class="text-title-md mt-2">Hazard</h3><p class="text-body-sm text-on-surface-variant mt-1">Reads rainfall, rates flood risk and marks unsafe roads.</p></article>
+        <article class="rl-card p-4"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-inventory);font-size:30px">inventory_2</span><h3 class="text-title-md mt-2">Inventory</h3><p class="text-body-sm text-on-surface-variant mt-1">Finds shortages and the nearest warehouse with enough stock.</p></article>
+        <article class="rl-card p-4"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-fleet);font-size:30px">local_shipping</span><h3 class="text-title-md mt-2">Fleet</h3><p class="text-body-sm text-on-surface-variant mt-1">Chooses a truck by capacity and fuel, and says when none fits.</p></article>
+        <article class="rl-card p-4"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-route);font-size:30px">alt_route</span><h3 class="text-title-md mt-2">Route</h3><p class="text-body-sm text-on-surface-variant mt-1">Plans safe routes and re-plans when a road is blocked.</p></article>
+        <article class="rl-card p-4"><span class="material-symbols-outlined icon-fill" style="color:var(--c-agent-orchestrator);font-size:30px">hub</span><h3 class="text-title-md mt-2">Orchestrator</h3><p class="text-body-sm text-on-surface-variant mt-1">Builds one proposal per shelter and dispatches after approval.</p></article>
+      </div>
+    </section>
+
+    <!-- features -->
+    <section class="bg-surface border-y border-outline-variant">
+      <div class="max-w-container mx-auto px-gutter md:px-margin py-12 grid md:grid-cols-3 gap-6">
+        <div><span class="material-symbols-outlined text-primary" style="font-size:30px">map</span><h3 class="text-title-md mt-2">A live map</h3><p class="text-body-sm text-on-surface-variant mt-1">Flood zones, roads, depots, shelter stock and trucks moving in real time.</p></div>
+        <div><span class="material-symbols-outlined text-primary" style="font-size:30px">alt_route</span><h3 class="text-title-md mt-2">Re-routes by itself</h3><p class="text-body-sm text-on-surface-variant mt-1">Block a road mid-delivery and watch the new route, the new ETA and the reason.</p></div>
+        <div><span class="material-symbols-outlined text-primary" style="font-size:30px">verified_user</span><h3 class="text-title-md mt-2">Human in control</h3><p class="text-body-sm text-on-surface-variant mt-1">Nothing is dispatched until a person approves it. Every decision shows its reasoning.</p></div>
+      </div>
+    </section>
+
+    <section class="max-w-container mx-auto px-gutter md:px-margin py-12">
+      <div class="rounded-xl bg-primary text-on-primary p-8 md:p-10 flex flex-col md:flex-row md:items-center justify-between gap-5">
+        <div><h2 class="text-headline-md">See it in under two minutes</h2><p class="text-body-md opacity-90 mt-1">Trigger a flood, review the proposals, approve, then block a road.</p></div>
+        <a href="/dashboard" class="rl-btn bg-surface text-primary shrink-0" title="Open the live dashboard">Start the demo<span class="material-symbols-outlined">arrow_forward</span></a>
+      </div>
+    </section>
+  </main>
+  <div id="rl-footer"></div>
+  <div id="rl-mobile-nav"></div>
+  <script src="/static/layout.js"></script>
+  <script src="/static/app.js"></script>
+  <script>
+    // Quiet live status line: silently omitted if the server is unreachable
+    RL.api('/state').then((r) => {
+      if (!r.ok) return;
+      const s = r.data;
+      document.getElementById('live-status').innerHTML =
+        `<span class="pulse-dot inline-block align-middle mr-2"></span><b>${RL.esc(s.banner.text)}</b> · ${s.warehouses.length} depots · ${s.shelters.length} shelters · ${s.vehicles.length} trucks`;
+    });
+  </script>
+</body>
+</html>

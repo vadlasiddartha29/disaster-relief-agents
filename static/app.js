@@ -1,0 +1,357 @@
+/* ReliefLink shared client: API, live state (SSE), formatting, toasts and the Leaflet map kit.
+   Every page loads this file; page-specific code lives in each page's own <script>. */
+(function () {
+  const COLORS = (window.tailwind && tailwind.config.theme.extend.colors) || {};
+  const col = (k) => COLORS[k] || '#888';
+
+  const RL = (window.RL = {
+    state: null, events: [], epoch: null, connected: false, status: 'loading', error: '',
+    _h: {}, _seen: new Set(), col,
+  });
+
+  RL.on = (evt, fn) => { (RL._h[evt] = RL._h[evt] || []).push(fn); };
+  RL.emit = (evt, data) => (RL._h[evt] || []).forEach((fn) => { try { fn(data); } catch (e) { console.error(e); } });
+  RL.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---- constants -------------------------------------------------------------------------------
+  RL.AGENTS = {
+    hazard: { label: 'Hazard agent', icon: 'thunderstorm', color: col('agent-hazard'), what: 'Watches rain and flood risk, marks unsafe roads' },
+    inventory: { label: 'Inventory agent', icon: 'inventory_2', color: col('agent-inventory'), what: 'Tracks stock and finds the nearest depot with enough' },
+    fleet: { label: 'Fleet agent', icon: 'local_shipping', color: col('agent-fleet'), what: 'Chooses a truck by capacity and fuel' },
+    route: { label: 'Route agent', icon: 'alt_route', color: col('agent-route'), what: 'Plans and re-plans the safest fast road route' },
+    orchestrator: { label: 'Orchestrator', icon: 'hub', color: col('agent-orchestrator'), what: 'Combines it all into one proposal per shelter' },
+    human: { label: 'You', icon: 'person', color: col('agent-human'), what: 'Approve, reject or block a road' },
+    system: { label: 'System', icon: 'info', color: col('agent-system'), what: 'Status messages' },
+  };
+  RL.STATUS = {
+    pending: { label: 'Needs approval', icon: 'hourglass_top' },
+    in_transit: { label: 'In transit', icon: 'local_shipping' },
+    delivered: { label: 'Delivered', icon: 'check_circle' },
+    rejected: { label: 'Rejected', icon: 'cancel' },
+    waiting: { label: 'Waiting for truck or road', icon: 'pause_circle' },
+    stuck: { label: 'On hold: no safe road', icon: 'warning' },
+  };
+  RL.RISK = { low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical' };
+  RL.ITEM = {
+    water: { label: 'Water', unit: 'L', icon: 'water_drop' },
+    food: { label: 'Food', unit: 'packs', icon: 'restaurant' },
+    medicine: { label: 'Medicine', unit: 'kits', icon: 'medical_services' },
+  };
+
+  // ---- formatting ------------------------------------------------------------------------------
+  RL.fmt = {
+    num: (n) => Number(n || 0).toLocaleString('en-IN'),
+    eta: (m) => {
+      m = Math.max(0, Math.round(m || 0));
+      return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`;
+    },
+    km: (k) => `${Number(k || 0).toFixed(1)} km`,
+    time: (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+  };
+  RL.statusKey = (o) => (o.status === 'in_transit' && o.stuck ? 'stuck' : o.status);
+  RL.chip = (o) => {
+    const k = RL.statusKey(o), s = RL.STATUS[k] || RL.STATUS.waiting;
+    return `<span class="rl-chip chip-${k}"><span class="material-symbols-outlined" style="font-size:14px">${s.icon}</span>${s.label}</span>`;
+  };
+  RL.riskChip = (r) => `<span class="rl-chip chip-${r}">${RL.RISK[r] || r} risk</span>`;
+
+  // ---- toasts + friendly errors ----------------------------------------------------------------
+  RL.toast = (msg, type = 'info') => {
+    const box = document.getElementById('rl-toasts');
+    if (!box) return;
+    const t = document.createElement('div');
+    t.className = `rl-toast ${type}`; t.textContent = msg;
+    box.appendChild(t);
+    setTimeout(() => t.remove(), 4200);
+  };
+  const FRIENDLY = 'We could not reach the ReliefLink server. Check your connection and try again.';
+
+  RL.api = async (path, method = 'GET', body) => {
+    let res;
+    try {
+      res = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+    } catch (e) { return { ok: false, message: FRIENDLY, network: true }; }
+    let data = {};
+    try { data = await res.json(); } catch (e) { /* not JSON */ }
+    if (!res.ok) return { ok: false, message: data.message || 'That did not work. Please try again.', data };
+    return { ok: true, data, message: data.message };
+  };
+  // POST helper that shows a toast on failure
+  RL.act = async (path, okMsg) => {
+    const r = await RL.api(path, 'POST');
+    if (!r.ok) RL.toast(r.message, 'error'); else if (okMsg) RL.toast(okMsg, 'success');
+    return r;
+  };
+
+  // ---- live state ------------------------------------------------------------------------------
+  const ingestEvents = (list) => {
+    RL.events = []; RL._seen = new Set();
+    (list || []).forEach((e) => { if (!RL._seen.has(e.id)) { RL._seen.add(e.id); RL.events.push(e); } });
+  };
+  RL.load = async () => {
+    const r = await RL.api('/state');
+    if (!r.ok) {
+      RL.status = 'error'; RL.error = r.message; RL.emit('status', RL.status);
+      return false;
+    }
+    RL.state = r.data; RL.epoch = r.data.epoch; ingestEvents(r.data.events);
+    RL.status = 'ready'; RL.emit('status', RL.status); RL.emit('state', RL.state);
+    RL.afterState();
+    return true;
+  };
+  RL.afterState = () => {
+    const n = (RL.state && RL.state.counts.pending) || 0;
+    document.querySelectorAll('[data-badge-proposals]').forEach((b) => { b.textContent = n; b.classList.toggle('hidden', n === 0); });
+  };
+
+  let es = null;
+  RL.connect = () => {
+    if (!window.EventSource) return;
+    es = new EventSource('/events');
+    es.onopen = () => { RL.connected = true; RL.emit('conn', true); };
+    es.onerror = () => { RL.connected = false; RL.emit('conn', false); };
+    es.addEventListener('state', (ev) => {
+      const s = JSON.parse(ev.data);
+      if (RL.epoch !== null && s.epoch !== RL.epoch) { RL.load(); return; }  // demo was reset: reload everything
+      RL.epoch = s.epoch;
+      RL.state = { ...s, events: RL.events };
+      if (RL.status !== 'ready') { RL.status = 'ready'; RL.emit('status', 'ready'); }
+      RL.emit('state', RL.state); RL.afterState();
+    });
+    es.addEventListener('tick', (ev) => {
+      if (!RL.state) return;
+      const t = JSON.parse(ev.data);
+      RL.state.banner = t.banner; RL.state.trucks = t.trucks;
+      t.trucks.forEach((tr) => {
+        const o = RL.state.orders.find((x) => x.id === tr.order_id);
+        if (o) { o.eta_min = tr.eta_min; o.progress_pct = tr.progress_pct; o.position = tr.pos; }
+      });
+      RL.emit('tick', t);
+    });
+    es.addEventListener('message', (ev) => {
+      const m = JSON.parse(ev.data);
+      if (RL._seen.has(m.id)) return;
+      RL._seen.add(m.id); RL.events.push(m);
+      RL.emit('message', m);
+    });
+  };
+  // Start: load once (shows loading/error), then listen live. Retry quietly if the server is down.
+  RL.start = async () => {
+    const ok = await RL.load();
+    if (!ok) { const t = setInterval(async () => { if (await RL.load()) { clearInterval(t); RL.connect(); } }, 3000); }
+    else RL.connect();
+  };
+  RL.retry = () => { RL.status = 'loading'; RL.emit('status', 'loading'); RL.load().then((ok) => ok && !es && RL.connect()); };
+
+  // Wire a standard loading / error / content switcher: shows [data-view=loading|error|content]
+  RL.bindViews = (root = document) => {
+    const apply = () => {
+      root.querySelectorAll('[data-view]').forEach((el) => el.classList.toggle('hidden', el.dataset.view !== RL.status));
+      root.querySelectorAll('[data-retry]').forEach((b) => (b.onclick = RL.retry));
+      const m = root.querySelector('[data-error-text]'); if (m) m.textContent = RL.error || FRIENDLY;
+    };
+    RL.on('status', apply); apply();
+  };
+
+  // ---- Leaflet map kit -------------------------------------------------------------------------
+  const hasL = () => typeof window.L !== 'undefined';
+  const RISKC = { low: col('risk-low'), medium: col('risk-medium'), high: col('risk-high'), critical: col('risk-critical') };
+  RL.RISKC = RISKC;
+  const pin = (icon, color, extra = '') => `<div class="rl-pin" style="background:${color}" ${extra}><span class="material-symbols-outlined icon-fill">${icon}</span></div>`;
+  const barColor = (f) => (f < 0.35 ? col('risk-critical') : f < 0.7 ? col('risk-medium') : col('risk-low'));
+
+  function baseMap(el, opts) {
+    if (!hasL()) {
+      el.innerHTML = '<div class="h-full flex flex-col items-center justify-center gap-2 p-6 text-center text-on-surface-variant"><span class="material-symbols-outlined" style="font-size:36px">map</span><p class="font-bold">The map could not load.</p><p class="text-body-sm">Check your internet connection and reload the page. Your data is safe.</p></div>';
+      return null;
+    }
+    const map = L.map(el, { zoomControl: opts.interactive !== false, dragging: opts.interactive !== false, scrollWheelZoom: opts.interactive !== false && !opts.noWheel,
+      doubleClickZoom: opts.interactive !== false, touchZoom: opts.interactive !== false, boxZoom: false, keyboard: opts.interactive !== false, attributionControl: opts.attribution !== false });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    map.setView([17.42, 78.47], 11);
+    map.createPane('zones'); map.getPane('zones').style.zIndex = 350;
+    return map;
+  }
+
+  // Smooth truck movement: glide between server ticks with requestAnimationFrame.
+  class Trucks {
+    constructor(map) { this.map = map; this.m = {}; this.raf = null; }
+    set(trucks) {
+      const now = performance.now(), alive = new Set();
+      (trucks || []).forEach((t) => {
+        alive.add(t.order_id);
+        let e = this.m[t.order_id];
+        const cls = t.stuck ? 'stuck' : t.rerouted ? 'rerouted' : '';
+        const html = `<div class="rl-truck ${cls}" title="${RL.esc(t.vehicle_name)}"><span class="material-symbols-outlined icon-fill">local_shipping</span></div>`;
+        if (!e) {
+          const marker = L.marker(t.pos, { icon: L.divIcon({ className: '', html, iconSize: [32, 32], iconAnchor: [16, 16] }), zIndexOffset: 1000, keyboard: false }).addTo(this.map);
+          marker.bindTooltip(`${t.vehicle_name}`, { direction: 'top', offset: [0, -14] });
+          e = this.m[t.order_id] = { marker, from: t.pos, to: t.pos, t0: now, cls };
+        } else {
+          const cur = e.marker.getLatLng();
+          // a re-route snaps the route but the truck stays where it is; just glide from here to the new target
+          e.from = [cur.lat, cur.lng]; e.to = t.pos; e.t0 = now;
+          if (e.cls !== cls) { e.cls = cls; e.marker.setIcon(L.divIcon({ className: '', html, iconSize: [32, 32], iconAnchor: [16, 16] })); }
+        }
+        e.marker.setTooltipContent(`${t.vehicle_name}: about ${RL.fmt.eta(t.eta_min)} left`);
+      });
+      Object.keys(this.m).forEach((id) => { if (!alive.has(id)) { this.map.removeLayer(this.m[id].marker); delete this.m[id]; } });
+      if (!this.raf && Object.keys(this.m).length) this.loop();
+    }
+    loop() {
+      const step = (ts) => {
+        const keys = Object.keys(this.m);
+        keys.forEach((id) => {
+          const e = this.m[id], f = Math.min(1, (performance.now() - e.t0) / 1000);
+          e.marker.setLatLng([e.from[0] + (e.to[0] - e.from[0]) * f, e.from[1] + (e.to[1] - e.from[1]) * f]);
+        });
+        this.raf = keys.length ? requestAnimationFrame(step) : null;
+      };
+      this.raf = requestAnimationFrame(step);
+    }
+  }
+
+  function drawRoutes(group, orders, onlyId) {
+    group.clearLayers();
+    orders.forEach((o) => {
+      if (onlyId && o.id !== onlyId) return;
+      if (!o.route || !['pending', 'in_transit', 'waiting'].includes(o.status)) return;
+      if (o.old_points && o.reroutes) {
+        L.polyline(o.old_points, { color: col('outline'), weight: 4, opacity: 0.7, dashArray: '2 8', lineCap: 'round' }).bindTooltip('Old route (now unsafe)', { sticky: true }).addTo(group);
+      }
+      const re = o.route.rerouted;
+      const color = re ? col('tertiary') : col('primary');
+      L.polyline(o.route.points, { color: '#fff', weight: 9, opacity: 0.85 }).addTo(group);
+      L.polyline(o.route.points, { color, weight: 5, opacity: 0.95, dashArray: o.status === 'in_transit' ? null : '10 8' })
+        .bindTooltip(`${o.vehicle_name || 'Planned route'} to ${o.shelter_name}${re ? ' (re-routed)' : ''}`, { sticky: true }).addTo(group);
+    });
+  }
+
+  // Full relief-network map for the dashboard
+  RL.ReliefMap = class {
+    constructor(el, opts = {}) {
+      this.el = el; this.opts = opts; this.map = baseMap(el, { noWheel: true });
+      if (!this.map) return;
+      const m = this.map;
+      this.zones = {}; this.roads = {}; this.places = {};
+      this.routes = L.layerGroup().addTo(m);
+      this.trucks = new Trucks(m);
+      m.on('popupopen', (e) => {
+        const b = e.popup.getElement().querySelector('[data-road-action]');
+        if (b) b.onclick = () => { m.closePopup(); opts.onRoadAction && opts.onRoadAction(b.dataset.roadId, b.dataset.roadAction); };
+      });
+      this.fitted = false;
+    }
+    update(s) {
+      const m = this.map; if (!m) return;
+      const node = Object.fromEntries(s.nodes.map((n) => [n.id, n]));
+      s.zones.forEach((z) => {
+        const style = { color: RISKC[z.risk], weight: 2, fillColor: RISKC[z.risk], fillOpacity: z.risk === 'low' ? 0.1 : 0.28, pane: 'zones' };
+        const tip = `<b>${RL.esc(z.name)}</b><br>${RL.RISK[z.risk]} risk, ${z.rain.toFixed(0)} mm/h rain`;
+        if (!this.zones[z.id]) { this.zones[z.id] = L.polygon(z.polygon, style).bindTooltip(tip, { sticky: true }).addTo(m); }
+        else { this.zones[z.id].setStyle(style).setTooltipContent(tip); }
+      });
+      s.roads.forEach((r) => {
+        const pts = [[node[r.a].lat, node[r.a].lng], [node[r.b].lat, node[r.b].lng]];
+        const style = r.blocked ? { color: col('risk-critical'), weight: 6, opacity: 1, dashArray: null }
+          : r.flooded ? { color: col('risk-high'), weight: 5, opacity: 0.95, dashArray: '6 6' }
+          : { color: '#4b5563', weight: 3, opacity: 0.75, dashArray: null };
+        const state = r.blocked ? 'Blocked' : r.flooded ? 'Flooded (unsafe)' : 'Open';
+        const popup = `<div style="min-width:160px"><b>${RL.esc(r.name)}</b><br><span class="text-sm">${state} · ${r.km.toFixed(1)} km</span><br>
+          ${r.flooded && !r.blocked ? '' : `<button class="rl-btn rl-btn-sm ${r.blocked ? 'rl-btn-secondary' : 'rl-btn-danger'}" style="margin-top:8px;min-height:36px" data-road-id="${r.id}" data-road-action="${r.blocked ? 'unblock' : 'block'}">${r.blocked ? 'Re-open this road' : 'Block this road'}</button>`}</div>`;
+        let e = this.roads[r.id];
+        if (!e) {
+          const line = L.polyline(pts, style).addTo(m);
+          const hit = L.polyline(pts, { weight: 20, opacity: 0, className: 'leaflet-interactive' }).addTo(m);
+          hit.bindTooltip(RL.esc(r.name), { sticky: true });
+          hit.bindPopup(popup);
+          e = this.roads[r.id] = { line, hit };
+        } else { e.line.setStyle(style); e.hit.setPopupContent(popup); }
+        if (r.blocked) e.line.bringToFront();
+      });
+      const wh = s.warehouses, sh = s.shelters;
+      wh.forEach((w) => {
+        const html = `<div class="rl-shelter">${pin('warehouse', col('primary'))}</div>`;
+        const tip = `<b>${RL.esc(w.name)}</b><br>Depot · water ${RL.fmt.num(w.stock.water)} L, food ${RL.fmt.num(w.stock.food)}, medicine ${w.stock.medicine}`;
+        this.place('w' + w.id, [w.lat, w.lng], html, [34, 34], [17, 17], tip);
+      });
+      sh.forEach((x) => {
+        const bars = ['water', 'food', 'medicine'].map((k) => {
+          const f = Math.min(1, x.stock[k] / Math.max(1, x.target[k]));
+          return `<div class="rl-bar" title="${RL.ITEM[k].label} ${Math.round(f * 100)}%"><i style="height:${Math.round(f * 100)}%;background:${barColor(f)}"></i></div>`;
+        }).join('');
+        const html = `<div class="rl-shelter">${pin('night_shelter', RISKC[x.risk])}<div class="rl-bars">${bars}</div></div>`;
+        const tip = `<b>${RL.esc(x.name)}</b><br>Shelter for ${x.people} people · ${RL.RISK[x.risk]} flood risk<br>Stock (water / food / medicine): ${Math.round(100 * Math.min(1, x.stock.water / x.target.water))}% / ${Math.round(100 * Math.min(1, x.stock.food / x.target.food))}% / ${Math.round(100 * Math.min(1, x.stock.medicine / x.target.medicine))}%`;
+        this.place('s' + x.id, [x.lat, x.lng], html, [40, 64], [20, 17], tip);
+      });
+      drawRoutes(this.routes, s.orders);
+      this.trucks.set(s.trucks);
+    }
+    place(key, ll, html, size, anchor, tip) {
+      const icon = L.divIcon({ className: '', html, iconSize: size, iconAnchor: anchor });
+      if (!this.places[key]) this.places[key] = L.marker(ll, { icon, keyboard: false }).bindTooltip(tip, { direction: 'top', offset: [0, -16] }).addTo(this.map);
+      else { this.places[key].setIcon(icon); this.places[key].setTooltipContent(tip); }
+    }
+    fit(s) {
+      if (!this.map) return;
+      this.map.invalidateSize();
+      const pts = (s || RL.state).nodes.map((n) => [n.lat, n.lng]);
+      this.map.fitBounds(pts, { padding: [36, 36], maxZoom: 13 });
+    }
+    // Forget places/roads that no longer exist (after a settings change) and refit
+    resetLayers() {
+      [this.zones, this.roads, this.places].forEach((g) => Object.values(g).forEach((e) => { (e.line ? [e.line, e.hit] : [e]).forEach((l) => this.map.removeLayer(l)); }));
+      this.zones = {}; this.roads = {}; this.places = {};
+    }
+  };
+
+  // Small non-interactive map for one proposal card
+  RL.MiniMap = class {
+    constructor(el, order, state) {
+      this.map = baseMap(el, { interactive: false, attribution: false });
+      if (!this.map) return;
+      this.group = L.layerGroup().addTo(this.map);
+      this.trucks = new Trucks(this.map);
+      this.draw(order, state);
+    }
+    draw(o, s) {
+      this.group.clearLayers();
+      const node = Object.fromEntries(s.nodes.map((n) => [n.id, n]));
+      s.roads.filter((r) => r.blocked || r.flooded).forEach((r) => {
+        L.polyline([[node[r.a].lat, node[r.a].lng], [node[r.b].lat, node[r.b].lng]], { color: r.blocked ? col('risk-critical') : col('risk-high'), weight: 5, opacity: 0.8, dashArray: r.blocked ? null : '6 6' }).addTo(this.group);
+      });
+      const tmp = L.layerGroup().addTo(this.map); this.group.addLayer(tmp);
+      if (o.route) {
+        drawRoutes(tmp, [o], o.id);
+        const dep = o.route.points[0], dst = o.route.points[o.route.points.length - 1];
+        const mk = (ll, icon, color) => L.marker(ll, { icon: L.divIcon({ className: '', html: pin(icon, color), iconSize: [34, 34], iconAnchor: [17, 17] }), interactive: false }).addTo(this.group);
+        const d = s.warehouses.find((w) => w.id === o.depot_id), sh = s.shelters.find((x) => x.id === o.shelter_id);
+        if (d) mk([d.lat, d.lng], 'warehouse', col('primary'));
+        if (sh) mk([sh.lat, sh.lng], 'night_shelter', RISKC[sh.risk]);
+        this.map.invalidateSize();
+        const bounds = L.latLngBounds(o.route.points.concat(o.old_points || []));
+        this.map.fitBounds(bounds, { padding: [24, 24] });
+      } else if (!this.fitted) { const sh = s.shelters.find((x) => x.id === o.shelter_id); if (sh) this.map.setView([sh.lat, sh.lng], 13); }
+      this.fitted = true;
+      this.trucks.set(s.trucks.filter((t) => t.order_id === o.id));
+    }
+    truck(s, id) { this.trucks.set(s.trucks.filter((t) => t.order_id === id)); }
+  };
+
+  // ---- small shared UI helpers -----------------------------------------------------------------
+  RL.agentBadge = (a) => {
+    const m = RL.AGENTS[a] || RL.AGENTS.system;
+    return `<span class="inline-flex items-center gap-1 font-bold text-label-md" style="color:${m.color}"><span class="material-symbols-outlined icon-fill" style="font-size:18px">${m.icon}</span>${m.label}</span>`;
+  };
+  RL.weatherBadge = (w) => {
+    const live = w.source === 'live';
+    return `<span class="rl-chip ${live ? 'chip-low' : 'chip-medium'}" title="${live ? 'Rainfall is coming from the Open-Meteo weather service' : (RL.esc(w.reason) || 'Rainfall is simulated')}"><span class="material-symbols-outlined" style="font-size:14px">${live ? 'cloud_done' : 'cloud_sync'}</span>${w.label}</span>`;
+  };
+  RL.liveBadge = () => {
+    const on = RL.connected;
+    return `<span class="rl-chip" style="background:var(--c-surface-container);color:var(--c-on-surface-variant);border-color:var(--c-outline-variant)" title="${on ? 'Updates arrive instantly' : 'Reconnecting to live updates'}"><span class="pulse-dot ${on ? '' : 'off'}"></span>${on ? 'Live' : 'Reconnecting…'}</span>`;
+  };
+  // sessionStorage flag used by the guided steps ("you have looked at the proposals")
+  RL.viewedProposals = () => sessionStorage.getItem('rl-viewed') === String(RL.epoch);
+  RL.markViewed = () => { sessionStorage.setItem('rl-viewed', String(RL.epoch)); RL.emit('viewed'); };
+})();

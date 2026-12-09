@@ -12,6 +12,24 @@
   try { const q = new URLSearchParams(location.search).get('api'); if (q !== null) { q ? localStorage.setItem('rl-api', q) : localStorage.removeItem('rl-api'); } } catch (e) { /* ignore */ }
   const API_BASE = ((window.RL_API_BASE || localStorage.getItem('rl-api') || '') + '').replace(/\/+$/, '');
   RL.url = (p) => API_BASE + p;
+  // Mode: 'server' (Python backend answers) or 'browser' (engine.js runs everything in the page, e.g. on Vercel).
+  RL.mode = null;
+  const loadEngine = () => new Promise((res, rej) => {
+    if (window.RLEngine) return res();
+    const sc = document.createElement('script'); sc.src = '/static/engine.js'; sc.onload = res; sc.onerror = () => rej(new Error('engine'));
+    document.head.appendChild(sc);
+  });
+  RL.ready = (async () => {
+    if (API_BASE) { RL.mode = 'server'; return; }
+    try {
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 2500);
+      const r = await fetch('/healthz', { cache: 'no-store', signal: ctl.signal }); clearTimeout(to);
+      const j = await r.json(); if (j && j.ok) { RL.mode = 'server'; return; }
+    } catch (e) { /* no server here */ }
+    RL.mode = 'browser';
+    try { await loadEngine(); await window.RLEngine.start(); } catch (e) { RL.mode = 'server'; }
+  })();
+
   RL.on = (evt, fn) => { (RL._h[evt] = RL._h[evt] || []).push(fn); };
   RL.emit = (evt, data) => (RL._h[evt] || []).forEach((fn) => { try { fn(data); } catch (e) { console.error(e); } });
   RL.esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -70,6 +88,14 @@
   const FRIENDLY = 'We could not reach the ReliefLink server. Check your connection and try again.';
 
   RL.api = async (path, method = 'GET', body, retried = false) => {
+    await RL.ready;
+    if (RL.mode === 'browser') {
+      try {
+        const r = await window.RLEngine.handle(method, path, body);
+        const data = JSON.parse(JSON.stringify(r.data));
+        return r.status >= 400 ? { ok: false, message: data.message || 'That did not work. Please try again.', data } : { ok: true, data, message: data.message };
+      } catch (e) { return { ok: false, message: 'Something went wrong. Please try again.' }; }
+    }
     let res;
     const headers = {};
     if (body) headers['Content-Type'] = 'application/json';
@@ -117,43 +143,49 @@
   };
 
   let es = null;
+  const onState = (s) => {
+    if (RL.epoch !== null && s.epoch !== RL.epoch) { RL.load(); return; }  // demo was reset: reload everything
+    RL.epoch = s.epoch;
+    RL.state = { ...s, events: RL.events };
+    if (RL.status !== 'ready') { RL.status = 'ready'; RL.emit('status', 'ready'); }
+    RL.emit('state', RL.state); RL.afterState();
+  };
+  const onTick = (t) => {
+    if (!RL.state) return;
+    RL.state.banner = t.banner; RL.state.trucks = t.trucks;
+    t.trucks.forEach((tr) => {
+      const o = RL.state.orders.find((x) => x.id === tr.order_id);
+      if (o) { o.eta_min = tr.eta_min; o.progress_pct = tr.progress_pct; o.position = tr.pos; }
+    });
+    RL.emit('tick', t);
+  };
+  const onMessage = (m) => {
+    if (RL._seen.has(m.id)) return;
+    RL._seen.add(m.id); RL.events.push(m);
+    RL.emit('message', m);
+  };
   RL.connect = () => {
+    if (RL.mode === 'browser') {
+      if (RL._sub) return; RL._sub = true; RL.connected = true; RL.emit('conn', true);
+      window.RLEngine.subscribe((name, data) => { const d = JSON.parse(JSON.stringify(data)); if (name === 'state') onState(d); else if (name === 'tick') onTick(d); else if (name === 'message') onMessage(d); });
+      return;
+    }
     if (!window.EventSource) return;
     es = new EventSource(RL.url('/events'));
     es.onopen = () => { RL.connected = true; RL.emit('conn', true); };
     es.onerror = () => { RL.connected = false; RL.emit('conn', false); };
-    es.addEventListener('state', (ev) => {
-      const s = JSON.parse(ev.data);
-      if (RL.epoch !== null && s.epoch !== RL.epoch) { RL.load(); return; }  // demo was reset: reload everything
-      RL.epoch = s.epoch;
-      RL.state = { ...s, events: RL.events };
-      if (RL.status !== 'ready') { RL.status = 'ready'; RL.emit('status', 'ready'); }
-      RL.emit('state', RL.state); RL.afterState();
-    });
-    es.addEventListener('tick', (ev) => {
-      if (!RL.state) return;
-      const t = JSON.parse(ev.data);
-      RL.state.banner = t.banner; RL.state.trucks = t.trucks;
-      t.trucks.forEach((tr) => {
-        const o = RL.state.orders.find((x) => x.id === tr.order_id);
-        if (o) { o.eta_min = tr.eta_min; o.progress_pct = tr.progress_pct; o.position = tr.pos; }
-      });
-      RL.emit('tick', t);
-    });
-    es.addEventListener('message', (ev) => {
-      const m = JSON.parse(ev.data);
-      if (RL._seen.has(m.id)) return;
-      RL._seen.add(m.id); RL.events.push(m);
-      RL.emit('message', m);
-    });
+    es.addEventListener('state', (ev) => onState(JSON.parse(ev.data)));
+    es.addEventListener('tick', (ev) => onTick(JSON.parse(ev.data)));
+    es.addEventListener('message', (ev) => onMessage(JSON.parse(ev.data)));
   };
   // Start: load once (shows loading/error), then listen live. Retry quietly if the server is down.
   RL.start = async () => {
+    await RL.ready;
     const ok = await RL.load();
     if (!ok) { const t = setInterval(async () => { if (await RL.load()) { clearInterval(t); RL.connect(); } }, 3000); }
     else RL.connect();
   };
-  RL.retry = () => { RL.status = 'loading'; RL.emit('status', 'loading'); RL.load().then((ok) => ok && !es && RL.connect()); };
+  RL.retry = () => { RL.status = 'loading'; RL.emit('status', 'loading'); RL.load().then((ok) => ok && !es && !RL._sub && RL.connect()); };
 
   // Wire a standard loading / error / content switcher: shows [data-view=loading|error|content]
   RL.bindViews = (root = document) => {

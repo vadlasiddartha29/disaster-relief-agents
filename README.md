@@ -96,16 +96,23 @@ blocked roads) still runs on the server graph. For heavy use, point `OSRM` in `s
 1. Push this repo to GitHub. 2. On render.com choose New > Blueprint (or Web Service), pick the repo and branch.
 3. Build: `pip install -r requirements.txt`. Start: `uvicorn main:app --host 0.0.0.0 --port $PORT`. `render.yaml` and `Procfile` are included.
 
-## Deploy: pages on Vercel/Netlify + server on a Python host
+## Deploy everything on Vercel or Netlify (no server)
 
-Vercel and Netlify cannot run the long-lived Python server (truck loop, live stream), so the app is deployed in two parts.
+The pages include a browser engine (`static/engine.js`): the same five agents, road graph, truck simulation and event log,
+running in the page. If no Python server answers, the app uses it automatically, and keeps its state in the browser
+(it survives page changes and reloads). Live weather still comes from Open-Meteo, with the simulated fallback.
 
-1. **Server** (Render, Railway or Fly.io; `render.yaml` and `Procfile` included). Set env vars:
-   `RELIEFLINK_CORS_ORIGINS` = your Vercel/Netlify address (e.g. `https://relieflink.vercel.app`), optional `RELIEFLINK_TOKEN`.
-2. **Pages** (Vercel or Netlify): import the repo and branch. `vercel.json` / `netlify.toml` publish the `static` folder.
-   Set env var `RELIEFLINK_API` = the server address (e.g. `https://relieflink-xxxx.onrender.com`, no trailing slash).
-   The build step writes it into `static/config.js`.
-3. Quick test without rebuilding: open the pages with `?api=https://your-server` once; the browser remembers it.
+1. Import the repo in Vercel (or Netlify), choose the branch with this code. `vercel.json` / `netlify.toml` publish the `static` folder.
+2. Do not set any environment variables. Deploy.
+3. Open the address, then `/dashboard`, and press **Run auto demo**.
+
+Limits of browser mode: each visitor has their own private demo (no shared state), and Claude-assisted planning and the
+admin key only exist in server mode.
+
+### Optional: Vercel/Netlify pages + the Python server on another host
+
+Set `RELIEFLINK_API` (on Vercel/Netlify) to the server address and `RELIEFLINK_CORS_ORIGINS` (on the server) to the
+site address. Or open the pages once with `?api=https://your-server`.
 
 ## Security
 
